@@ -41,3 +41,4 @@ features = [
 [features]
 # Serves the app window to an ordinary browser, for interface tests only.
 dev-server = ["dep:tiny_http"]
+

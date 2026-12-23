@@ -101,16 +101,18 @@ struct Planned {
     /// Every file that exists now.
     seen: HashSet<String>,
     unchanged: Vec<String>,
+    in_use: HashSet<String>,
 }
 
-fn plan(job: &Job, found: &Found, files: Vec<Entry>, kept: &[String], known: &HashMap<String, FileRow>, o: &RunOptions) -> Planned {
+fn plan(job: &Job, found: &Found, files: Vec<Entry>, kept: &[String], known: &HashMap<String, FileRow>, reserved: &HashSet<String>, o: &RunOptions) -> Planned {
     let root = PathBuf::from(&job.output);
     let names = output::plan_names(
         files.iter().map(|f| f.rel.as_str()).chain(kept.iter().map(String::as_str)),
         job.extras.names == "short",
+        reserved,
     );
     let mut settings: HashMap<String, String> = HashMap::new();
-    let mut p = Planned { todo: vec![], seen: kept.iter().cloned().collect(), unchanged: kept.to_vec() };
+    let mut p = Planned { todo: vec![], seen: kept.iter().cloned().collect(), unchanged: kept.to_vec(), in_use: names.values().map(|n| n.to_lowercase()).collect() };
     for entry in files {
         let route = tools::route(&job.convert, &entry.rel, &entry.ext);
         let hash = settings
@@ -136,6 +138,13 @@ fn plan(job: &Job, found: &Found, files: Vec<Entry>, kept: &[String], known: &Ha
     p
 }
 
+/// Names of documents whose source is not there now. They may be kept, so no
+/// other file may take them.
+fn reserved(files: &[Entry], kept: &[String], known: &HashMap<String, FileRow>) -> HashSet<String> {
+    let here: HashSet<&str> = files.iter().map(|f| f.rel.as_str()).chain(kept.iter().map(String::as_str)).collect();
+    known.values().filter(|r| !r.out_hash.is_empty() && !here.contains(r.rel.as_str())).map(|r| r.out.to_lowercase()).collect()
+}
+
 /// The settings that decide which files are taken from a ZIP.
 fn zip_choice(job: &Job) -> String {
     util::sha256(serde_json::to_string(&job.files).unwrap_or_default().as_bytes())[..16].to_string()
@@ -154,10 +163,9 @@ fn zip_is_current(job: &Job, found: &Found, state: &State, z: &Entry, known: &Ha
             ext: f.ext.clone(), zip: f.zip.clone(),
         })
         .collect();
-    let p = plan(job, found, entries, &[], known, o);
-    // Short names depend on every file, so they are checked in the main plan.
-    let short = job.extras.names == "short";
-    Ok(p.todo.iter().all(|t| short && t.why == Why::NewSettings && t.prev.as_ref().is_some_and(|x| x.settings == t.settings)).then(|| p.seen.into_iter().collect()))
+    let p = plan(job, found, entries, &[], known, &HashSet::new(), o);
+    // Names depend on every file, so they are checked in the main plan.
+    Ok(p.todo.iter().all(|t| t.why == Why::NewSettings && t.prev.as_ref().is_some_and(|x| x.settings == t.settings)).then(|| p.seen.into_iter().collect()))
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -191,7 +199,8 @@ pub fn preview(home: &Home, job: &Job) -> Result<Preview> {
             None => out.zips_to_open += 1,
         }
     }
-    let p = plan(&job, &found, scan.files, &kept, &known, &o);
+    let taken = reserved(&scan.files, &kept, &known);
+    let p = plan(&job, &found, scan.files, &kept, &known, &taken, &o);
     out.unchanged = p.unchanged.len() as u64;
     out.to_convert = p.todo.len() as u64;
     let mut missing = std::collections::BTreeSet::new();
@@ -305,7 +314,8 @@ fn run_inner(home: &Home, job: &Job, state: &State, o: &RunOptions, run: &mut Ru
     }
 
     run.phase = "Checking for changes".into();
-    let planned = plan(job, &found, entries, &kept, &known, o);
+    let taken = reserved(&entries, &kept, &known);
+    let planned = plan(job, &found, entries, &kept, &known, &taken, o);
     run.unchanged = planned.unchanged.len() as u64;
     run.total = planned.todo.len() as u64;
     // A file that was left out before may simply be back.
@@ -314,7 +324,7 @@ fn run_inner(home: &Home, job: &Job, state: &State, o: &RunOptions, run: &mut Ru
             state.put_file(&FileRow { status: "ok".into(), ..r.clone() })?;
         }
     }
-    let writer = Writer::new(job);
+    let writer = Writer::new(job, planned.in_use);
     if !convert_all(home, job, state, &found, &writer, settings.parallel, planned.todo, scratch.path(), run, stop)? {
         return Ok(());
     }

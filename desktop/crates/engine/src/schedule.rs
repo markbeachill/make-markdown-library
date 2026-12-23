@@ -137,4 +137,19 @@ mod tests {
         job.schedule = Schedule { mode: "every".into(), every_minutes: 90, ..Default::default() };
         assert!(task_xml(&job, "x").unwrap().contains("PT90M"));
     }
+
+    /// Uses the real Task Scheduler, and cleans up after itself.
+    #[cfg(windows)]
+    #[test]
+    fn windows_accepts_the_task() {
+        let mut job = Job { id: format!("test-{}", std::process::id()), name: "Test".into(), ..Default::default() };
+        for mode in ["daily", "weekly", "every"] {
+            job.schedule.mode = mode.into();
+            apply(&job, r"C:\Windows\System32\cmd.exe").unwrap();
+            assert!(exists(&job.id), "{mode}");
+        }
+        job.schedule.mode = "off".into();
+        apply(&job, "").unwrap();
+        assert!(!exists(&job.id));
+    }
 }

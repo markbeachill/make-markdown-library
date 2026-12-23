@@ -7,17 +7,20 @@ use crate::scan::Entry;
 use crate::state::FileRow;
 use crate::util;
 use anyhow::Result;
-use std::collections::HashMap;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 pub const HISTORY: &str = "_history";
 const MADE_BY: &str = "Markdown Library";
 
 /// Choose the output name for every file. Short names fall back to full ones
-/// where two files would otherwise share a name.
-pub fn plan_names<'a>(files: impl Iterator<Item = &'a str>, short: bool) -> HashMap<String, String> {
-    let files: Vec<&str> = files.collect();
+/// where two files would otherwise share a name. `reserved` holds the lowercase
+/// names of documents that are kept although their source has gone.
+pub fn plan_names<'a>(files: impl Iterator<Item = &'a str>, short: bool, reserved: &HashSet<String>) -> HashMap<String, String> {
+    let mut files: Vec<&str> = files.collect();
     let is_md = |rel: &str| matches!(crate::tools::ext(rel).as_str(), "md" | "markdown");
+    // Markdown files keep their name, so they choose first.
+    files.sort_by_key(|f| (!is_md(f), *f));
     let brief = |rel: &str| match rel.rsplit_once('.') {
         Some((stem, e)) if !e.contains('/') && !stem.ends_with('/') => format!("{stem}.md"),
         _ => format!("{rel}.md"),
@@ -28,23 +31,45 @@ pub fn plan_names<'a>(files: impl Iterator<Item = &'a str>, short: bool) -> Hash
             *wanted.entry(if is_md(f) { f.to_lowercase() } else { brief(f).to_lowercase() }).or_default() += 1;
         }
     }
-    files
-        .iter()
-        .map(|f| {
-            let name = if is_md(f) {
-                f.to_string()
-            } else if short && wanted.get(&brief(f).to_lowercase()) == Some(&1) {
-                brief(f)
-            } else {
-                format!("{f}.md")
-            };
-            (f.to_string(), name)
-        })
-        .collect()
+    let mut taken = reserved.clone();
+    let mut names = HashMap::with_capacity(files.len());
+    for f in files {
+        let short_name = brief(f);
+        let mut name = if is_md(f) {
+            f.to_string()
+        } else if short && wanted.get(&short_name.to_lowercase()) == Some(&1) && !taken.contains(&short_name.to_lowercase()) {
+            short_name
+        } else {
+            format!("{f}.md")
+        };
+        for n in 2.. {
+            if taken.insert(name.to_lowercase()) {
+                break;
+            }
+            name = format!("{f} ({n}).md");
+        }
+        names.insert(f.to_string(), name);
+    }
+    names
 }
 
 pub fn picture_folder(out: &str) -> String {
     format!("{}_files", out.strip_suffix(".md").unwrap_or(out))
+}
+
+/// The picture files we made in a folder. A mirrored folder can have the same
+/// name (web pages saved as `page_files`), so nothing else there is touched.
+fn own_pictures(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|f| {
+            let n = f.file_name().to_string_lossy().to_string();
+            ["picture-", "page-", "contact-sheet"].iter().any(|p| n.starts_with(p)) && !n.ends_with(".md") && f.path().is_file()
+        })
+        .map(|f| f.path())
+        .collect()
 }
 
 fn yaml(s: &str) -> String {
@@ -90,13 +115,15 @@ pub struct Writer<'a> {
     pub root: PathBuf,
     /// This run's dated folder for anything that is being replaced.
     pub history: PathBuf,
+    /// Lowercase names that files have in this run, so they are never retired.
+    pub in_use: HashSet<String>,
 }
 
 impl<'a> Writer<'a> {
-    pub fn new(job: &'a Job) -> Self {
+    pub fn new(job: &'a Job, in_use: HashSet<String>) -> Self {
         let root = PathBuf::from(&job.output);
         let stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S").to_string();
-        Self { job, history: root.join(HISTORY).join(stamp), root }
+        Self { job, history: root.join(HISTORY).join(stamp), root, in_use }
     }
 
     pub fn path(&self, out: &str) -> PathBuf {
@@ -105,19 +132,33 @@ impl<'a> Writer<'a> {
 
     /// Move a document and its pictures into the dated history folder.
     pub fn to_history(&self, out: &str) -> Result<()> {
-        for rel in [out.to_string(), picture_folder(out)] {
-            let from = self.path(&rel);
-            if from.exists() {
-                let mut to = util::join_rel(&self.history, &rel);
-                for n in 2.. {
-                    if !to.exists() {
-                        break;
-                    }
-                    to = util::join_rel(&self.history, &format!("{rel} ({n})"));
-                }
-                util::move_path(&from, &to)?;
+        let mut to = out.to_string();
+        for n in 2.. {
+            if !util::join_rel(&self.history, &to).exists() {
+                break;
             }
+            to = format!("{} ({n}).md", out.strip_suffix(".md").unwrap_or(out));
         }
+        let from = self.path(out);
+        if from.exists() {
+            util::move_path(&from, &util::join_rel(&self.history, &to))?;
+        }
+        // The folder keeps its name, so links in the document still work.
+        let folder = picture_folder(out);
+        let dir = self.path(&folder);
+        for p in own_pictures(&dir) {
+            util::move_path(&p, &util::join_rel(&self.history, &folder).join(p.file_name().unwrap()))?;
+        }
+        let _ = std::fs::remove_dir(&dir);
+        Ok(())
+    }
+
+    fn clear_pictures(&self, out: &str) -> Result<()> {
+        let dir = self.path(&picture_folder(out));
+        for p in own_pictures(&dir) {
+            std::fs::remove_file(p)?;
+        }
+        let _ = std::fs::remove_dir(&dir);
         Ok(())
     }
 
@@ -142,15 +183,13 @@ impl<'a> Writer<'a> {
                 self.to_history(out)?;
             }
         }
-        if let Some(p) = prev.filter(|p| !p.out.is_empty() && p.out != out) {
+        if let Some(p) = prev.filter(|p| !p.out_hash.is_empty() && p.out != out && !self.in_use.contains(&p.out.to_lowercase())) {
             // The naming choice has changed, so the old name is retired.
             self.remove(&p.out, &p.out_hash)?;
         }
         let folder = picture_folder(out);
         let dir = self.path(&folder);
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir)?;
-        }
+        self.clear_pictures(out)?;
         if !c.files.is_empty() {
             std::fs::create_dir_all(&dir)?;
             for (name, from) in &c.files {
@@ -176,10 +215,7 @@ impl<'a> Writer<'a> {
         if path.exists() {
             std::fs::remove_file(&path)?;
         }
-        let pics = self.path(&picture_folder(out));
-        if pics.exists() {
-            std::fs::remove_dir_all(pics)?;
-        }
+        self.clear_pictures(out)?;
         let mut dir = path.parent();
         while let Some(d) = dir.filter(|d| *d != self.root && d.starts_with(&self.root)) {
             if std::fs::remove_dir(d).is_err() {
@@ -209,14 +245,23 @@ mod tests {
     #[test]
     fn short_names_do_not_collide() {
         let files = ["S/a.docx", "S/a.pdf", "S/b.pdf", "S/c.md", "S/C.docx", "S/v1.2/readme"];
-        let short = plan_names(files.iter().copied(), true);
+        let short = plan_names(files.iter().copied(), true, &HashSet::new());
         assert_eq!(short["S/a.docx"], "S/a.docx.md");
         assert_eq!(short["S/a.pdf"], "S/a.pdf.md");
         assert_eq!(short["S/b.pdf"], "S/b.md");
         assert_eq!(short["S/c.md"], "S/c.md");
         assert_eq!(short["S/C.docx"], "S/C.docx.md");
         assert_eq!(short["S/v1.2/readme"], "S/v1.2/readme.md");
-        assert_eq!(plan_names(files.iter().copied(), false)["S/b.pdf"], "S/b.pdf.md");
+        assert_eq!(plan_names(files.iter().copied(), false, &HashSet::new())["S/b.pdf"], "S/b.pdf.md");
+    }
+
+    #[test]
+    fn kept_documents_and_markdown_sources_are_not_overwritten() {
+        let kept = HashSet::from(["s/b.md".to_string()]);
+        assert_eq!(plan_names(["S/b.docx"].into_iter(), true, &kept)["S/b.docx"], "S/b.docx.md");
+        let both = plan_names(["S/b.pdf", "S/b.pdf.md"].into_iter(), false, &HashSet::new());
+        assert_eq!(both["S/b.pdf.md"], "S/b.pdf.md");
+        assert_eq!(both["S/b.pdf"], "S/b.pdf (2).md");
     }
 
     #[test]

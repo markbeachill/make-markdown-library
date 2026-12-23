@@ -28,12 +28,27 @@ pub struct Converted {
     pub error: String,
 }
 
+const DAMAGED: &str = "the file is damaged or incomplete";
+
+/// Modern Office files are ZIP files inside.
+fn damaged_zip(path: &Path) -> bool {
+    use std::io::{Read, Seek};
+    let Ok(mut f) = std::fs::File::open(path) else { return false };
+    let mut start = [0; 4];
+    f.read_exact(&mut start).is_ok() && start == *b"PK\x03\x04" && f.rewind().is_ok() && zip::ZipArchive::new(f).is_err()
+}
+
 /// Run one tool. Also used by the compare screen.
 pub fn try_tool(tool: &str, path: &Path, found: &Found, worker: &mut Worker, scratch: &Path, options: &Options) -> Result<Reply> {
     let command = match found.command(tool) {
         Ok(c) => c,
         Err(e) => return Ok(Reply { error: e, ..Default::default() }),
     };
+    // Programs such as LibreOffice open a damaged file as if it were plain text,
+    // and the nonsense that comes out can look like a result.
+    if command.is_some() && damaged_zip(path) {
+        return Ok(Reply { error: DAMAGED.into(), ..Default::default() });
+    }
     let dir = scratch.join(tool);
     worker.call(Op::Convert { tool: tool.into() }, path, &dir, Options { command, ..options.clone() })
 }
@@ -67,8 +82,10 @@ pub fn convert(job: &Job, path: &Path, ext: &str, route: &Route, found: &Found, 
         }
     }
     let Some((tool, reply, q)) = best else {
-        let error = attempts
-            .iter()
+        let damaged = attempts.iter().find(|a| a.result == DAMAGED);
+        let error = damaged
+            .into_iter()
+            .chain(attempts.iter())
             .find(|a| !a.result.ends_with("is not installed"))
             .or(attempts.first())
             .map(|a| a.result.clone())

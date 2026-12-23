@@ -1,0 +1,26 @@
+[package]
+name = "markdown-library"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Kept out of the main workspace, so the engine and command line can be built
+# without the desktop toolkit.
+[workspace]
+
+[dependencies]
+mdlib-engine = { path = "../crates/engine" }
+anyhow = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+
+[build-dependencies]
+tauri-build = "2"
+
+[profile.release]
+strip = "debuginfo"

@@ -26,7 +26,8 @@ fn write_if_changed(path: &Path, text: &str) -> Result<()> {
 /// `_index.md` for people and AI tools, `_index.json` for programs.
 pub fn write_index(job: &Job, state: &State) -> Result<()> {
     let root = Path::new(&job.output);
-    let files = state.files_with(&["ok", "deleted"])?;
+    let mut files = state.files_with(&["ok", "deleted"])?;
+    files.sort_by_cached_key(|f| f.out.rsplit_once('/').map(|(d, n)| (d.to_lowercase(), n.to_lowercase())));
     let mut md = format!(
         "# {}\n\n{} documents converted to markdown. Each file starts with details of where it came from.\n",
         job.name, files.len()
