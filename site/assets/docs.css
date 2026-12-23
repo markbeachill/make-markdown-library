@@ -52,6 +52,7 @@ a:hover { text-decoration: underline; }
 .doc-card h2 { margin-top: 2.2em; padding-top: .6em; border-top: 1px solid var(--line); font-size: clamp(1.45rem, 2vw, 2rem); }
 .doc-card h3 { margin-top: 1.8em; font-size: 1.2rem; }
 .doc-card p, .doc-card li { line-height: 1.72; color: color-mix(in srgb, var(--text), var(--muted) 12%); }
+.doc-card img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
 .doc-card ul { padding-left: 1.2rem; }
 .anchor { opacity: 0; margin-left: -1.05em; padding-right: .25em; }
 h1:hover .anchor, h2:hover .anchor, h3:hover .anchor { opacity: 1; }

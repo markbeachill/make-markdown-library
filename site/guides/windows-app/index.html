@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Windows app · Make Markdown Library</title>
+  <meta name="description" content="A desktop app that keeps folders of markdown up to date with your documents.">
+  <link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../index.html"><span class="brand-mark">M↓</span><span>Make Markdown Library</span></a>
+    <div class="top-actions">
+      <input class="search" id="search" type="search" placeholder="Search docs…" aria-label="Search docs">
+      <a class="pill" href="../../download/index.html">Download</a>
+      <a class="pill" href="../../viewer/index.html">Viewer</a>
+      <a class="pill" href="https://github.com/markbeachill/make-markdown-library">GitHub</a>
+      <a class="pill" href="../../llms.txt">llms.txt</a>
+      <button class="pill" id="theme-toggle" type="button">Theme</button>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="side-heading">Documentation</div>
+      <div class="nav-group"><div class="nav-title">Overview</div>
+<a class="nav-link" href="../../index.html">What is Make Markdown Library?</a>
+<a class="nav-link" href="../../getting-started/index.html">Getting started</a>
+<a class="nav-link" href="../../download/index.html">Download</a>
+<a class="nav-link active" href="../../guides/windows-app/index.html">Windows app</a>
+<a class="nav-link" href="../../guides/markdown-library-viewer/index.html">Viewer</a>
+<a class="nav-link" href="../../guides/install-python-windows/index.html">Install Python on Windows</a>
+<a class="nav-link" href="../../guides/windows-install/index.html">Install on Windows</a>
+<a class="nav-link" href="../../guides/windows-prerequisites/index.html">Windows prerequisites</a>
+<a class="nav-link" href="../../guides/uninstall/index.html">Uninstall</a>
+<a class="nav-link" href="../../processing-rules/index.html">Processing rules</a>
+</div>
+<div class="nav-group"><div class="nav-title">Reference</div>
+<a class="nav-link" href="../../cli-reference/index.html">CLI reference</a>
+<a class="nav-link" href="../../output-reference/index.html">Output reference</a>
+<a class="nav-link" href="../../troubleshooting/index.html">Troubleshooting</a>
+</div>
+<div class="nav-group"><div class="nav-title">Guides</div>
+<a class="nav-link" href="../../guides/converter-modes/index.html">Converter modes</a>
+<a class="nav-link" href="../../guides/liteparse-fallback/index.html">LiteParse fallback</a>
+<a class="nav-link" href="../../guides/markdown-folders/index.html">Markdown folders</a>
+<a class="nav-link" href="../../guides/ocr-and-pdfs/index.html">OCR, PDFs, and images</a>
+<a class="nav-link" href="../../guides/indexes-json-yaml/index.html">JSON and YAML indexes</a>
+<a class="nav-link" href="../../guides/rebuilding-libraries/index.html">Rebuilding libraries</a>
+<a class="nav-link" href="../../guides/gui-usage/index.html">GUI usage</a>
+<a class="nav-link" href="../../guides/agent-workflows/index.html">Agent workflows</a>
+</div>
+    </aside>
+    <main class="content">
+      <div class="page-toolbar">
+        <span class="eyebrow">Overview</span>
+        <span class="toolbar-links"><a href="https://github.com/markbeachill/make-markdown-library">GitHub repository</a><a href="https://github.com/markbeachill/make-markdown-library/issues">Report an issue</a></span>
+      </div>
+      <article class="doc-card">
+        <h1 id="windows-app"><a class="anchor" href="#windows-app">#</a>Windows app</h1>
+<p>Markdown Library for Windows keeps folders of markdown up to date with your documents. Choose the folders and file types once. After that, each run converts only what is new or changed.</p>
+<p>It does not need Python. Everything happens on your PC, and your original files are only read, never changed.</p>
+<p><img src="../../images/windows-app-jobs.png" alt="The Windows app showing two jobs" loading="lazy"></p>
+<h2 id="install-it"><a class="anchor" href="#install-it">#</a>Install it</h2>
+<ol><li><a href="https://github.com/markbeachill/make-markdown-library/releases/download/app-v1.0.0/Markdown-Library-setup.exe">Download the installer</a> and open it.</li><li>If Windows says it protected your PC, choose <strong>More info</strong>, then <strong>Run anyway</strong>. This appears because the app is new and is not signed.</li><li>Follow the installer. It installs for your account only, so you do not need to be an administrator.</li></ol>
+<p>If you cannot install programs, download the <a href="https://github.com/markbeachill/make-markdown-library/releases/download/app-v1.0.0/Markdown-Library-portable.zip">portable version</a>. Unzip it into a folder of its own and open <code>Markdown Library.exe</code>.</p>
+<p>It needs 64-bit Windows 10 or 11.</p>
+<h2 id="make-your-first-job"><a class="anchor" href="#make-your-first-job">#</a>Make your first job</h2>
+<ol><li>Choose <strong>New job</strong> and give it a name.</li><li>Add one or more folders to read.</li><li>Choose where the markdown goes. This must be outside the folders being read.</li><li>Tick the file types you want.</li><li>Choose <strong>Preview</strong> to see what would happen, without converting anything.</li><li>Choose <strong>Create and run</strong>.</li></ol>
+<p>The output has the same layout as the originals:</p>
+<div class="code-card" data-lang="text"><pre><code>Papers\2019\Minutes\march.docx   becomes   Markdown\Papers\2019\Minutes\march.docx.md
+Papers\2019\accounts.xlsx        becomes   Markdown\Papers\2019\accounts.xlsx.md
+Papers\archive.zip               becomes   Markdown\Papers\archive.zip\...</code></pre></div>
+<p>Each document starts with the location, date, size and fingerprint of its original, and the tool that converted it.</p>
+<h2 id="what-it-reads"><a class="anchor" href="#what-it-reads">#</a>What it reads</h2>
+<div class="table-wrap"><table>
+<thead><tr>
+<th>Kind</th>
+<th>Types</th>
+</tr></thead><tbody>
+<tr>
+<td>PDF</td>
+<td>Including scanned pages, and pages scanned sideways</td>
+</tr>
+<tr>
+<td>Word and similar</td>
+<td>doc, docx, docm, odt, rtf, wpd</td>
+</tr>
+<tr>
+<td>PowerPoint and similar</td>
+<td>ppt, pptx, pptm, odp</td>
+</tr>
+<tr>
+<td>Excel and tables</td>
+<td>xls, xlsx, xlsm, ods, csv, tsv</td>
+</tr>
+<tr>
+<td>Web pages and e-books</td>
+<td>html, htm, epub</td>
+</tr>
+<tr>
+<td>Email</td>
+<td>msg, eml</td>
+</tr>
+<tr>
+<td>Text</td>
+<td>txt, md and any other plain text type you add</td>
+</tr>
+<tr>
+<td>Pictures</td>
+<td>png, jpg, tif, bmp, gif, webp: the words in them are read</td>
+</tr>
+<tr>
+<td>ZIP files</td>
+<td>Opened and treated as folders</td>
+</tr>
+</tbody></table></div>
+<h2 id="choose-the-conversion-tools"><a class="anchor" href="#choose-the-conversion-tools">#</a>Choose the conversion tools</h2>
+<p>Each job has a quality setting:</p>
+<ul><li><strong>Fast</strong> uses the first tool that gives a good result.</li><li><strong>Balanced</strong> reads each PDF with two tools and keeps the better text.</li><li><strong>Thorough</strong> reads each PDF with every tool you have. It is much slower.</li></ul>
+<p>If a result is empty, garbled or has words run together, the next tool is tried. You can also write your own rules, such as using LibreOffice first for <code>Minutes/**/*.doc</code>.</p>
+<div class="table-wrap"><table>
+<thead><tr>
+<th>Tool</th>
+<th>Good for</th>
+<th>Included</th>
+</tr></thead><tbody>
+<tr>
+<td>Xberg</td>
+<td>Office files, old Word and PowerPoint, email, web pages, PDFs</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>LiteParse</td>
+<td>PDFs, tables and scanned pages</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Plain text</td>
+<td>Text files, including old Windows ones</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Whole web page</td>
+<td>Saved web pages where other tools drop too much</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>LibreOffice</td>
+<td>Very old or unusual Office files</td>
+<td>Install it yourself</td>
+</tr>
+<tr>
+<td>MarkItDown</td>
+<td>The converter used by the Python tool</td>
+<td>Install it yourself</td>
+</tr>
+<tr>
+<td>Docling</td>
+<td>Difficult layouts, using AI models on your PC</td>
+<td>Install it yourself</td>
+</tr>
+<tr>
+<td>Your own</td>
+<td>Any program that turns a file into text</td>
+<td>Add it in the app</td>
+</tr>
+</tbody></table></div>
+<p><strong>Compare tools</strong> runs up to four tools on one file and shows the results side by side.</p>
+<h2 id="pictures-charts-and-diagrams"><a class="anchor" href="#pictures-charts-and-diagrams">#</a>Pictures, charts and diagrams</h2>
+<p>All of these work without the internet, and each can be turned on or off:</p>
+<ul><li>Save pictures next to the document, linked from the place where they appeared.</li><li>Read the words in pictures.</li><li>Turn Office charts into tables of their numbers.</li><li>Turn Office diagrams into text, with connected shapes as a Mermaid flowchart.</li><li>Leave out logos and repeated decoration.</li><li>Put all of a document&#x27;s pictures on one numbered sheet, which is handy to give to an AI.</li><li>Save a picture of PDF pages that are mostly graphics, such as maps and plans.</li><li>Describe pictures with an AI model running on your PC, through a program such as LM Studio or Ollama. Online addresses are refused.</li></ul>
+<h2 id="when-originals-change-or-are-deleted"><a class="anchor" href="#when-originals-change-or-are-deleted">#</a>When originals change or are deleted</h2>
+<div class="table-wrap"><table>
+<thead><tr>
+<th>What happens</th>
+<th>What the app does</th>
+<th>Other choices</th>
+</tr></thead><tbody>
+<tr>
+<td>An original changes</td>
+<td>Replaces the markdown</td>
+<td>Keep the earlier version in a dated <code>_history</code> folder</td>
+</tr>
+<tr>
+<td>An original is deleted</td>
+<td>Keeps the markdown, and marks it as deleted at the source</td>
+<td>Move it to <code>_history</code>, or delete it too</td>
+</tr>
+</tbody></table></div>
+<p>If a folder or drive cannot be reached, its markdown is left alone. If you edit a markdown file yourself, your copy is moved to <code>_history</code> before it is replaced.</p>
+<h2 id="run-it-automatically"><a class="anchor" href="#run-it-automatically">#</a>Run it automatically</h2>
+<p>In a job, open <strong>Settings</strong>, then <strong>Keeping and schedule</strong>.</p>
+<ul><li><strong>A schedule</strong> runs every day, on chosen days, or every so many minutes. Windows starts it, so the app does not have to be open. You need to be signed in. A run missed while the PC was off starts when you are next signed in.</li><li><strong>When files change</strong> runs shortly after files are added or saved, while the app is open or in the notification area. To have it always ready, turn on <strong>Start with Windows</strong> in <strong>Tools and settings</strong>.</li></ul>
+<p>If a run is interrupted, the next one carries on from where it stopped.</p>
+<h2 id="read-search-and-give-it-to-an-ai"><a class="anchor" href="#read-search-and-give-it-to-an-ai">#</a>Read, search and give it to an AI</h2>
+<p><img src="../../images/windows-app-search.png" alt="Searching the text of the documents in the Windows app" loading="lazy"></p>
+<p>The <strong>Documents</strong> page shows the library and searches all of its text. For an AI, these files in the output folder are useful:</p>
+<ul><li><code>_index.md</code> lists every document, for people and AI tools.</li><li><code>_index.json</code> holds the same details for programs.</li><li><code>_library.md</code> is one combined file, if you turn it on. It opens in the <a href="../../guides/markdown-library-viewer/index.html">Markdown Library Viewer</a>.</li></ul>
+<h2 id="if-a-file-is-not-converted"><a class="anchor" href="#if-a-file-is-not-converted">#</a>If a file is not converted</h2>
+<p>The <strong>Problems</strong> page lists files that could not be converted, says why, and shows which tools were tried. It also lists results that look thin and are worth checking.</p>
+<ul><li>A file open in another program is tried again on the next run.</li><li>For a PDF with a password, add the password under <strong>Converting</strong> in the job&#x27;s settings.</li><li>For anything else, try the file in <strong>Compare tools</strong>.</li></ul>
+<h2 id="use-it-from-a-command-line"><a class="anchor" href="#use-it-from-a-command-line">#</a>Use it from a command line</h2>
+<p>The installer includes <code>mdlib.exe</code>, in the same folder as the app. For example:</p>
+<div class="code-card copyable" data-lang="powershell"><button class="copy" type="button">Copy</button><pre><code>&amp; &quot;$env:LOCALAPPDATA\Markdown Library\mdlib.exe&quot; jobs</code></pre></div>
+<p>It also has <code>run</code>, <code>preview</code>, <code>problems</code>, <code>tools</code>, <code>show</code> and <code>import</code>. Add <code>--help</code> to see how each one works.</p>
+<h2 id="remove-it"><a class="anchor" href="#remove-it">#</a>Remove it</h2>
+<p>Uninstall <strong>Markdown Library</strong> in Windows Settings, under <strong>Apps</strong>. This removes the app and its schedules. Your documents, your markdown and your job settings stay. The settings are in <code>%LOCALAPPDATA%\MarkdownLibrary</code>, which you can delete.</p>
+<h2 id="app-or-python-tool"><a class="anchor" href="#app-or-python-tool">#</a>App or Python tool?</h2>
+<div class="table-wrap"><table>
+<thead><tr>
+<th>Use the Windows app</th>
+<th>Use the Python tool</th>
+</tr></thead><tbody>
+<tr>
+<td>You want folders kept up to date</td>
+<td>You want one library file from one command</td>
+</tr>
+<tr>
+<td>You want a window, schedules and search</td>
+<td>You want to script it on Mac, Linux or Windows</td>
+</tr>
+<tr>
+<td>You have old, scanned or mixed files</td>
+<td>You already use its index files</td>
+</tr>
+</tbody></table></div>
+      </article>
+      <nav class="pager"><a class="pager-item" href="../../download/index.html"><span>Previous</span><strong>Download</strong></a><a class="pager-item next" href="../../guides/markdown-library-viewer/index.html"><span>Next</span><strong>Viewer</strong></a></nav>
+    </main>
+    <aside class="toc">
+      <div class="side-heading">On this page</div>
+      <a class="toc-link depth-2" href="#install-it">Install it</a>
+<a class="toc-link depth-2" href="#make-your-first-job">Make your first job</a>
+<a class="toc-link depth-2" href="#what-it-reads">What it reads</a>
+<a class="toc-link depth-2" href="#choose-the-conversion-tools">Choose the conversion tools</a>
+<a class="toc-link depth-2" href="#pictures-charts-and-diagrams">Pictures, charts and diagrams</a>
+<a class="toc-link depth-2" href="#when-originals-change-or-are-deleted">When originals change or are deleted</a>
+<a class="toc-link depth-2" href="#run-it-automatically">Run it automatically</a>
+<a class="toc-link depth-2" href="#read-search-and-give-it-to-an-ai">Read, search and give it to an AI</a>
+<a class="toc-link depth-2" href="#if-a-file-is-not-converted">If a file is not converted</a>
+<a class="toc-link depth-2" href="#use-it-from-a-command-line">Use it from a command line</a>
+<a class="toc-link depth-2" href="#remove-it">Remove it</a>
+<a class="toc-link depth-2" href="#app-or-python-tool">App or Python tool?</a>
+    </aside>
+  </div>
+  <script src="../../assets/docs.js"></script>
+</body>
+</html>

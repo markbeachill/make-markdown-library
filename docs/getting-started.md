@@ -1,6 +1,6 @@
 # Getting started
 
-This page gives the shortest path from install to a first Markdown library.
+This page gives the shortest path from install to a first Markdown library with the Python tool. If you use Windows and prefer a desktop app that needs no Python, see [Windows app](guides/windows-app.md) instead.
 
 ## 1. Install the tool
 

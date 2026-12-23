@@ -44,8 +44,14 @@
   {
     "title": "Download",
     "url": "download/index.html",
-    "description": "Download the installer package or open the GitHub release.",
+    "description": "Download the Windows app, the Python package or the viewer.",
     "source": "download.md"
+  },
+  {
+    "title": "Windows app",
+    "url": "guides/windows-app/index.html",
+    "description": "A desktop app that keeps folders of markdown up to date with your documents.",
+    "source": "guides/windows-app.md"
   },
   {
     "title": "Viewer",

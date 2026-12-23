@@ -1,6 +1,8 @@
 # Install on Windows
 
-This page is for installing the tool, not for downloading the source repository.
+This page is for installing the Python tool. There is also a [Windows app](windows-app.md), which does not need Python.
+
+This page is not for downloading the source repository.
 
 The important idea is:
 

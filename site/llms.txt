@@ -6,6 +6,7 @@ Public documentation: https://markbeachill.github.io/make-markdown-library/
 GitHub repository: https://github.com/markbeachill/make-markdown-library
 Releases: https://github.com/markbeachill/make-markdown-library/releases
 Installer package: https://github.com/markbeachill/make-markdown-library/releases/download/v0.4.0/make_markdown_library-0.4.0-py3-none-any.whl
+Windows app (keeps mirrored folders of markdown up to date, no Python needed): https://github.com/markbeachill/make-markdown-library/releases/download/app-v1.0.0/Markdown-Library-setup.exe
 Online viewer: https://markbeachill.github.io/make-markdown-library/viewer/
 Standalone viewer: https://markbeachill.github.io/make-markdown-library/view-markdown-library.html
 
@@ -13,7 +14,10 @@ Standalone viewer: https://markbeachill.github.io/make-markdown-library/view-mar
 
 Normal users install the release wheel package with Python pip. They do not need to download, unzip, or keep the GitHub source repository.
 
-Windows install guide:
+Windows app guide:
+https://markbeachill.github.io/make-markdown-library/guides/windows-app/
+
+Windows install guide for the Python tool:
 https://markbeachill.github.io/make-markdown-library/guides/windows-install/
 
 Install Python on Windows:
@@ -53,6 +57,7 @@ py -m pip uninstall make-markdown-library
 
 ## Important docs
 
+- Windows app: /guides/windows-app/
 - Getting started: /getting-started/
 - Processing rules: /processing-rules/
 - CLI reference: /cli-reference/
