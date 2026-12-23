@@ -43,8 +43,9 @@ jobs:
       - name: Set up Rust
         run: rustup update stable --no-self-update && rustup default stable && rustc --version
 
+      - name: Install zlib, which the WordPerfect reader needs
+        run: vcpkg install zlib:x64-windows-static-md
       - name: Build the converters
-        id: build
         run: |
           cargo build --release --locked -p mdlib
           cp $(find ../target/downloads -name pdfium.dll) ../target/release/
@@ -73,7 +74,7 @@ jobs:
           path: dist/*
       # Saved even when a later step fails, because the first build takes so long.
       - uses: actions/cache/save@v4
-        if: always() && steps.cache.outputs.cache-hit != 'true' && steps.build.outcome == 'success'
+        if: always() && steps.cache.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -100,7 +101,6 @@ jobs:
           restore-keys: window-${{ runner.os }}-${{ hashFiles('desktop/Cargo.lock') }}-
       - run: rustup update stable --no-self-update && rustup default stable
       - name: Build the converters
-        id: build
         run: |
           cargo build --release --locked -p mdlib --features dev-server
           cp $(find ../target/downloads -name libpdfium.so) ../target/release/
@@ -111,7 +111,7 @@ jobs:
           node app/tests/window.mjs ../target/release/mdlib
       # Saved even when a later step fails, because the first build takes so long.
       - uses: actions/cache/save@v4
-        if: always() && steps.cache.outputs.cache-hit != 'true' && steps.build.outcome == 'success'
+        if: always() && steps.cache.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry

@@ -17,7 +17,7 @@ The window calls one function, `mdlib_engine::api::Api::call`. The interface tes
 
 ## Build and test
 
-You need stable Rust, CMake and a C++ compiler. The first build downloads PDFium and compiles Tesseract, so it takes a while.
+You need stable Rust, CMake and a C++ compiler. The first build downloads PDFium and compiles Tesseract, so it takes a while. On Windows, first run `vcpkg install zlib:x64-windows-static-md`, with vcpkg in `C:\vcpkg` or the folder named in `VCPKG_ROOT`.
 
 ```
 cargo test --release --workspace
