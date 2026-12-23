@@ -2,11 +2,8 @@
 
 use anyhow::{Context, Result, bail};
 use image::GrayImage;
-use liteparse::ocr::{OcrEngine, OcrFuture, OcrOptions, OcrResult};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use xberg_tesseract::{TessPageIteratorLevel, TessPageSegMode, TesseractAPI};
 
 #[derive(Clone)]
@@ -25,7 +22,44 @@ pub struct Page {
     turned: u16,
 }
 
+/// Below this, a page is mostly handwriting, faint or not text at all.
+pub const POOR: f32 = 0.6;
+
 impl Page {
+    pub fn is_poor(&self) -> bool {
+        self.confidence < POOR
+    }
+
+    /// The text worth keeping. On a poor page that is only the lines that were
+    /// read with some certainty, such as the printed parts of a form.
+    pub fn good_text(&self) -> String {
+        if !self.is_poor() {
+            return tidy(&self.text);
+        }
+        let mut lines: Vec<Vec<&(String, [f32; 4], f32)>> = vec![];
+        for w in &self.words {
+            match lines.last_mut() {
+                Some(line) if w.1[0] >= line.last().unwrap().1[0] => line.push(w),
+                _ => lines.push(vec![w]),
+            }
+        }
+        let letters = |w: &(String, [f32; 4], f32)| w.0.chars().filter(|c| c.is_alphanumeric()).count() as f32;
+        let sure = |words: &[&(String, [f32; 4], f32)]| {
+            let total: f32 = words.iter().map(|w| letters(w)).sum();
+            total >= 3.0 && words.iter().map(|w| letters(w) * w.2).sum::<f32>() / total > 0.75
+        };
+        let mut kept: Vec<String> = vec![];
+        for line in &lines {
+            // A printed question is often followed by a handwritten answer.
+            let runs: Vec<&[&(String, [f32; 4], f32)]> =
+                if sure(line) { vec![line] } else { line.split(|w| w.2 < 0.8).filter(|r| r.len() >= 3).collect() };
+            for r in runs.into_iter().filter(|r| sure(r)) {
+                kept.push(r.iter().map(|w| w.0.trim()).collect::<Vec<_>>().join(" "));
+            }
+        }
+        kept.join("\n")
+    }
+
     /// How much this looks like real writing: certain, reasonably long words.
     fn strength(&self) -> f32 {
         self.words
@@ -103,7 +137,7 @@ impl Reader {
     /// Read a page, turning it when it is clearly sideways or upside down.
     /// The angle is how far the content appears turned clockwise.
     pub fn read_any_way_up(&self, img: &GrayImage, dpi: u32) -> Result<(u16, Page)> {
-        let turn = |angle: u16| match angle {
+        let turn = |img: &GrayImage, angle: u16| match angle {
             90 => image::imageops::rotate270(img),
             270 => image::imageops::rotate90(img),
             _ => image::imageops::rotate180(img),
@@ -115,28 +149,34 @@ impl Reader {
             if upright.turned == 0 {
                 return Ok((0, upright));
             }
-            let again = self.read(&turn(upright.turned), dpi)?;
+            let again = self.read(&turn(img, upright.turned), dpi)?;
             if again.turned == 0 && again.confidence > 0.7 {
                 return Ok((upright.turned, again));
             }
         }
-        let strength = upright.strength();
-        let mut best = (0, upright, strength);
+        // Half the size is enough to see which way up a page is, and much faster.
+        let small = if img.width().max(img.height()) > 2000 {
+            Some(image::imageops::resize(img, img.width() / 2, img.height() / 2, image::imageops::FilterType::Triangle))
+        } else {
+            None
+        };
+        let (trial, trial_dpi) = small.as_ref().map(|s| (s, dpi / 2)).unwrap_or((img, dpi));
+        let mut best = (0, upright.strength());
         for angle in [90u16, 270, 180] {
-            let page = self.read(&turn(angle), dpi)?;
+            let page = self.read(&turn(trial, angle), trial_dpi)?;
             let strength = page.strength();
-            if page.turned != 0 {
-                continue;
-            }
             // Only turn a page when the other way up reads much better.
-            if strength > 40.0 && strength > best.2 * 1.5 {
-                best = (angle, page, strength);
-                if best.1.confidence > 0.8 {
+            if page.turned == 0 && strength > 40.0 && strength > best.1 * 1.5 {
+                best = (angle, strength);
+                if page.confidence > 0.8 {
                     break;
                 }
             }
         }
-        Ok((best.0, best.1))
+        if best.0 == 0 {
+            return Ok((0, upright));
+        }
+        Ok((best.0, self.read(&turn(img, best.0), dpi)?))
     }
 }
 
@@ -161,68 +201,6 @@ fn fetch(lang: &str, best: bool) -> Result<Vec<u8>> {
     get().with_context(|| {
         format!("the OCR language \"{lang}\" is not on this PC and could not be downloaded. Check the code and your connection")
     })
-}
-
-/// Gives LiteParse our reader for the pages that have no text of their own.
-pub struct PageReader {
-    pub reader: Reader,
-    pub dpi: u32,
-    /// Pages worth reading. Other requests get an empty answer at once.
-    pub pages: HashSet<u32>,
-    pub found: Mutex<HashMap<u32, (u16, Page)>>,
-    /// Angles already applied, on the second pass.
-    pub applied: HashMap<u32, u16>,
-}
-
-pub const PAGE_FIELD: &str = "mdlib_page";
-
-impl OcrEngine for PageReader {
-    fn name(&self) -> &str {
-        "tesseract"
-    }
-    fn prefers_grayscale(&self) -> bool {
-        true
-    }
-    fn recognize<'a, 'b: 'a, 'c: 'a>(
-        &'a self, data: &'c [u8], width: u32, height: u32, options: &'b OcrOptions,
-    ) -> OcrFuture<'a> {
-        Box::pin(async move {
-            let Some(page) = options.request_fields.get(PAGE_FIELD).and_then(|p| p.parse::<u32>().ok()) else {
-                return Ok(vec![]);
-            };
-            if !self.pages.contains(&page) || data.len() < (width as usize * height as usize) {
-                return Ok(vec![]);
-            }
-            let known = self.found.lock().unwrap().get(&page).cloned();
-            let result = match known {
-                Some((angle, p)) if self.applied.get(&page).copied().unwrap_or(0) == angle => p,
-                _ => {
-                    let channels = data.len() / (width as usize * height as usize);
-                    let gray = if channels == 1 {
-                        GrayImage::from_raw(width, height, data[..(width * height) as usize].to_vec())
-                    } else {
-                        let px = data.chunks_exact(channels).map(|c| c[channels / 2]).collect();
-                        GrayImage::from_raw(width, height, px)
-                    }
-                    .ok_or("the page picture has an unexpected size")?;
-                    let (angle, p) = self
-                        .reader
-                        .read_any_way_up(&gray, self.dpi)
-                        .map_err(|e| std::io::Error::other(format!("{e:#}")))?;
-                    self.found.lock().unwrap().insert(page, (angle, p.clone()));
-                    p
-                }
-            };
-            Ok(result
-                .words
-                .into_iter()
-                .filter(|w| w.2 > 0.3)
-                .map(|(text, bbox, confidence)| OcrResult {
-                    text, bbox, confidence, polygon: None, words: vec![], rotation: None, faint: false,
-                })
-                .collect())
-        })
-    }
 }
 
 /// Load a picture as grey, enlarging small ones, which Tesseract reads poorly.

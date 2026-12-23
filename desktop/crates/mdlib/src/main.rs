@@ -94,6 +94,10 @@ fn command(cmd: Cmd) -> Result<i32> {
                 "{}: {} converted, {} unchanged, {} failed, {} sources deleted",
                 r.state, r.converted, r.unchanged, r.failed, r.deleted
             );
+            let waiting = State::open(&home, &job)?.files_with(&["failed", "busy"])?.len();
+            if waiting > 0 {
+                println!("{waiting} file(s) are not converted. To see why: mdlib problems {job}");
+            }
             if !r.message.is_empty() {
                 println!("{}", r.message);
             }

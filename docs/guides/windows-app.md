@@ -35,6 +35,8 @@ Papers\archive.zip               becomes   Markdown\Papers\archive.zip\...
 
 Each document starts with the location, date, size and fingerprint of its original, and the tool that converted it.
 
+Very long file and folder names are shortened, because many Windows programs cannot open a path of 260 characters or more. The full original name is still in the document and the index. You can turn this off in the job's settings.
+
 ## What it reads
 
 | Kind | Types |
@@ -48,6 +50,8 @@ Each document starts with the location, date, size and fingerprint of its origin
 | Text | txt, md and any other plain text type you add |
 | Pictures | png, jpg, tif, bmp, gif, webp: the words in them are read |
 | ZIP files | Opened and treated as folders |
+
+Handwriting cannot be read reliably. If a scanned page is hard to read, the document says so, keeps the lines that were clear and shows a picture of the page.
 
 ## Choose the conversion tools
 

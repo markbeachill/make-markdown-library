@@ -80,6 +80,8 @@ pub struct Picture {
     pub file: PathBuf,
     pub page: Option<u32>,
     pub alt: String,
+    /// Its words are already in the text, so there is no need to read it again.
+    pub already_read: bool,
 }
 
 /// Markers at the start of a warning that the engine acts on.

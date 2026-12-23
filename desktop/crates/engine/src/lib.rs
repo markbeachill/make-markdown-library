@@ -8,6 +8,7 @@
 //! crashes or hangs a converter cannot take the run down with it.
 
 pub mod api;
+pub mod clean;
 pub mod config;
 pub mod convert;
 pub mod describe;

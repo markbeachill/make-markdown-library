@@ -1,5 +1,6 @@
 //! Converting one file: try the tools in order, judge each result, add extras.
 
+use crate::clean;
 use crate::config::Job;
 use crate::pictures::{self, FOLDER};
 use crate::pool::Worker;
@@ -50,7 +51,9 @@ pub fn try_tool(tool: &str, path: &Path, found: &Found, worker: &mut Worker, scr
         return Ok(Reply { error: DAMAGED.into(), ..Default::default() });
     }
     let dir = scratch.join(tool);
-    worker.call(Op::Convert { tool: tool.into() }, path, &dir, Options { command, ..options.clone() })
+    let mut reply = worker.call(Op::Convert { tool: tool.into() }, path, &dir, Options { command, ..options.clone() })?;
+    clean::reply(tool, &crate::util::ext_of(&path.to_string_lossy()), &mut reply);
+    Ok(reply)
 }
 
 pub fn convert(job: &Job, path: &Path, ext: &str, route: &Route, found: &Found, worker: &mut Worker, scratch: &Path, threads: usize) -> Result<Converted> {

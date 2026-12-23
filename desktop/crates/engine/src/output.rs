@@ -16,7 +16,7 @@ const MADE_BY: &str = "Markdown Library";
 /// Choose the output name for every file. Short names fall back to full ones
 /// where two files would otherwise share a name. `reserved` holds the lowercase
 /// names of documents that are kept although their source has gone.
-pub fn plan_names<'a>(files: impl Iterator<Item = &'a str>, short: bool, reserved: &HashSet<String>) -> HashMap<String, String> {
+pub fn plan_names<'a>(files: impl Iterator<Item = &'a str>, short: bool, limit: Option<usize>, reserved: &HashSet<String>) -> HashMap<String, String> {
     let mut files: Vec<&str> = files.collect();
     let is_md = |rel: &str| matches!(crate::tools::ext(rel).as_str(), "md" | "markdown");
     // Markdown files keep their name, so they choose first.
@@ -42,15 +42,67 @@ pub fn plan_names<'a>(files: impl Iterator<Item = &'a str>, short: bool, reserve
         } else {
             format!("{f}.md")
         };
+        if let Some(limit) = limit {
+            name = fit(&name, limit);
+        }
         for n in 2.. {
             if taken.insert(name.to_lowercase()) {
                 break;
             }
-            name = format!("{f} ({n}).md");
+            name = format!("{} ({n}).md", name.strip_suffix(".md").unwrap_or(&name));
         }
         names.insert(f.to_string(), name);
     }
     names
+}
+
+/// How long a document's path inside the output folder may be. Windows programs
+/// often stop at 259 characters, and its pictures need some of that.
+pub fn path_limit(root: &Path) -> usize {
+    (259 - 1 - 36usize).saturating_sub(length(&root.to_string_lossy())).max(60)
+}
+
+fn length(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
+/// Cut a name to size, with a few characters that keep it different from others.
+fn cut(name: &str, size: usize, ending: &str) -> String {
+    let mark = format!("~{}{ending}", &util::sha256(name.as_bytes())[..4]);
+    let mut short = String::new();
+    for c in name.chars() {
+        if length(&short) + c.len_utf16() + length(&mark) > size {
+            break;
+        }
+        short.push(c);
+    }
+    format!("{}{mark}", short.trim_end())
+}
+
+/// Shorten a path that is too long. What happens to a folder depends only on its
+/// own path, so files that were together stay together.
+fn fit(rel: &str, limit: usize) -> String {
+    let (dir, name) = rel.rsplit_once('/').unwrap_or(("", rel));
+    let mut parts: Vec<String> = if dir.is_empty() { vec![] } else { dir.split('/').map(String::from).collect() };
+    let used = |parts: &[String]| parts.iter().map(|p| length(p) + 1).sum::<usize>();
+    let room = limit.saturating_sub(40);
+    while used(&parts) > room {
+        let Some(longest) = parts.iter_mut().skip(1).max_by_key(|p| length(p)).filter(|p| length(p) > 14) else { break };
+        let size = (length(longest) * 2 / 3).max(14);
+        *longest = cut(longest, size, "");
+    }
+    let left = limit.saturating_sub(used(&parts)).max(24);
+    let mut name = name.to_string();
+    if length(&name) > left {
+        let stem = name.strip_suffix(".md").unwrap_or(&name).to_string();
+        let ending = match stem.rsplit_once('.') {
+            Some((_, e)) if e.len() <= 5 => format!(".{e}.md"),
+            _ => ".md".to_string(),
+        };
+        name = cut(&stem, left, &ending);
+    }
+    parts.push(name);
+    parts.join("/")
 }
 
 pub fn picture_folder(out: &str) -> String {
@@ -245,23 +297,35 @@ mod tests {
     #[test]
     fn short_names_do_not_collide() {
         let files = ["S/a.docx", "S/a.pdf", "S/b.pdf", "S/c.md", "S/C.docx", "S/v1.2/readme"];
-        let short = plan_names(files.iter().copied(), true, &HashSet::new());
+        let short = plan_names(files.iter().copied(), true, None, &HashSet::new());
         assert_eq!(short["S/a.docx"], "S/a.docx.md");
         assert_eq!(short["S/a.pdf"], "S/a.pdf.md");
         assert_eq!(short["S/b.pdf"], "S/b.md");
         assert_eq!(short["S/c.md"], "S/c.md");
         assert_eq!(short["S/C.docx"], "S/C.docx.md");
         assert_eq!(short["S/v1.2/readme"], "S/v1.2/readme.md");
-        assert_eq!(plan_names(files.iter().copied(), false, &HashSet::new())["S/b.pdf"], "S/b.pdf.md");
+        assert_eq!(plan_names(files.iter().copied(), false, None, &HashSet::new())["S/b.pdf"], "S/b.pdf.md");
     }
 
     #[test]
     fn kept_documents_and_markdown_sources_are_not_overwritten() {
         let kept = HashSet::from(["s/b.md".to_string()]);
-        assert_eq!(plan_names(["S/b.docx"].into_iter(), true, &kept)["S/b.docx"], "S/b.docx.md");
-        let both = plan_names(["S/b.pdf", "S/b.pdf.md"].into_iter(), false, &HashSet::new());
+        assert_eq!(plan_names(["S/b.docx"].into_iter(), true, None, &kept)["S/b.docx"], "S/b.docx.md");
+        let both = plan_names(["S/b.pdf", "S/b.pdf.md"].into_iter(), false, None, &HashSet::new());
         assert_eq!(both["S/b.pdf.md"], "S/b.pdf.md");
         assert_eq!(both["S/b.pdf"], "S/b.pdf (2).md");
+    }
+
+    #[test]
+    fn long_paths_are_shortened_the_same_way_every_time() {
+        let deep = format!("S/{}/{}", "Correspondence about the harbour wall ".repeat(3).trim(), "Second folder ".repeat(8).trim());
+        let (a, b) = (format!("{deep}/{}.docx", "a letter ".repeat(12).trim()), format!("{deep}/short.pdf"));
+        let names = plan_names([a.as_str(), &b, "S/x.pdf"].into_iter(), false, Some(150), &HashSet::new());
+        let (a, b) = (&names[&a], &names[&b]);
+        assert!(length(a) <= 150 && length(b) <= 150, "{a} {b}");
+        assert_eq!(a.rsplit_once('/').unwrap().0, b.rsplit_once('/').unwrap().0);
+        assert!(a.ends_with(".docx.md") && b.ends_with("/short.pdf.md") && a.starts_with("S/Correspondence"), "{a} {b}");
+        assert_eq!(names["S/x.pdf"], "S/x.pdf.md");
     }
 
     #[test]

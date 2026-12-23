@@ -2,7 +2,7 @@
 
 use crate::{external, ocr, repair, text};
 use anyhow::{Context, Result, bail};
-use liteparse::config::{ImageMode, LiteParseConfig, OutputFormat as LiteFormat, PageOrientationCorrection};
+use liteparse::config::{ImageMode, LiteParseConfig, OutputFormat as LiteFormat};
 use liteparse::parser::{LiteParse, ParseResult};
 use liteparse::types::PdfInput;
 use mdlib_engine::config::Home;
@@ -12,7 +12,7 @@ use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 static RUNTIME: LazyLock<tokio::runtime::Runtime> =
@@ -183,7 +183,7 @@ fn xberg(path: &Path, ext: &str, req: &Request) -> Result<Reply> {
         }
         names.insert(img.image_index as usize, i);
         let alt = img.description.clone().or(img.caption.clone()).unwrap_or_default();
-        r.pictures.push(Picture { n: i, file, page: img.page_number, alt });
+        r.pictures.push(Picture { n: i, file, page: img.page_number, alt, ..Default::default() });
     }
     static REF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"!\[([^\]]*)\]\(image_(\d+)\.\w+\)").unwrap());
     r.text = REF
@@ -253,15 +253,12 @@ impl<'a> Lite<'a> {
     }
 
     /// Parse, trying each stored password when the file is locked.
-    fn parse(&mut self, engine: Option<Arc<ocr::PageReader>>, config: LiteParseConfig) -> Result<ParseResult> {
+    fn parse(&mut self, config: LiteParseConfig) -> Result<ParseResult> {
         let mut attempts = vec![self.base.password.clone()];
         attempts.extend(self.options.passwords.iter().cloned().map(Some));
         let mut last = None;
         for password in attempts {
-            let mut p = LiteParse::new(LiteParseConfig { password: password.clone(), ..config.clone() });
-            if let Some(e) = &engine {
-                p = p.with_ocr_engine(e.clone());
-            }
+            let p = LiteParse::new(LiteParseConfig { password: password.clone(), ..config.clone() });
             match RUNTIME.block_on(p.parse_input(PdfInput::Bytes(self.bytes.clone()))) {
                 Ok(r) => {
                     self.base.password = password;
@@ -278,17 +275,9 @@ impl<'a> Lite<'a> {
         }
         let e = last.unwrap_or_default();
         if e.to_lowercase().contains("password") {
-            bail!("the PDF is locked with a password. Add the password under Converters in the job");
+            bail!("the PDF is locked with a password. Add the password under Converting in the job's settings");
         }
         bail!("{e}")
-    }
-
-    fn angles(found: &HashMap<u32, (u16, ocr::Page)>) -> Vec<PageOrientationCorrection> {
-        found
-            .iter()
-            .filter(|(_, (angle, _))| *angle != 0)
-            .map(|(page, (angle, _))| PageOrientationCorrection { page: *page as _, angle: *angle })
-            .collect()
     }
 }
 
@@ -300,50 +289,25 @@ fn liteparse(path: &Path, req: &Request) -> Result<Reply> {
     let o = &req.options;
     let mut lite = Lite::new(path, req, o.want_pictures)?;
     let config = lite.base.clone();
-    let mut result = lite.parse(None, config.clone())?;
+    let result = lite.parse(config.clone())?;
     let mut warnings: Vec<String> = result
         .page_errors
         .iter()
         .map(|e| format!("page {} could not be read", e.page_number))
         .collect();
 
-    let wanted: HashSet<u32> = result
+    let wanted: Vec<u32> = result
         .pages
         .iter()
         .filter(|p| o.ocr == "force" || (o.ocr != "off" && plain_chars(&p.text) < 50))
         .map(|p| p.page_number as u32)
         .collect();
-    if !wanted.is_empty() {
-        let reader = ocr::Reader::new(&Home::default_location()?.0, &o.ocr_languages, o.ocr_best_models)?;
-        let dpi = o.ocr_dpi.clamp(100, 600);
-        if o.ocr == "force" {
-            return force_ocr(&mut lite, &reader, dpi, &wanted, warnings);
-        }
-        let fields: HashMap<u32, HashMap<String, String>> = wanted
-            .iter()
-            .map(|p| (*p, HashMap::from([(ocr::PAGE_FIELD.to_string(), p.to_string())])))
-            .collect();
-        let ocr_config = LiteParseConfig { ocr_enabled: true, ocr_page_request_fields: fields, ..config };
-        let engine = |found, applied| {
-            Arc::new(ocr::PageReader { reader: reader.clone(), dpi, pages: wanted.clone(), found: Mutex::new(found), applied })
-        };
-        let first = engine(HashMap::new(), HashMap::new());
-        result = lite.parse(Some(first.clone()), ocr_config.clone())?;
-        let mut found = first.found.lock().unwrap().clone();
-        let turned = Lite::angles(&found);
-        if !turned.is_empty() {
-            // Lay the document out again with the sideways pages turned upright.
-            let applied = turned.iter().map(|c| (c.page as u32, c.angle)).collect();
-            let second = engine(found, applied);
-            result = lite.parse(
-                Some(second.clone()),
-                LiteParseConfig { page_orientation_corrections: turned.clone(), ..ocr_config },
-            )?;
-            found = second.found.lock().unwrap().clone();
-            warnings.push(format!("{} sideways page(s) were turned upright", turned.len()));
-        }
-        ocr_warnings(&mut warnings, found.len(), found.values().map(|(_, p)| (p.confidence, p.words.len())));
+    let read = if wanted.is_empty() { HashMap::new() } else { read_pages(&lite, &wanted, req)? };
+    let turned = read.values().filter(|r| r.angle != 0).count();
+    if turned > 0 {
+        warnings.push(format!("{turned} sideways page(s) were turned upright"));
     }
+    ocr_warnings(&mut warnings, read.len(), read.values().map(|r| (r.page.confidence, r.page.words.len())));
 
     let mut r = Reply {
         pages: result.total_pages as usize,
@@ -351,16 +315,11 @@ fn liteparse(path: &Path, req: &Request) -> Result<Reply> {
         warnings,
         ..Default::default()
     };
-    // The picture of a scanned page adds nothing once the page has been read.
-    let scans: HashSet<u32> = result
-        .pages
-        .iter()
-        .filter(|p| wanted.contains(&(p.page_number as u32)) && plain_chars(&p.text) > 150)
-        .map(|p| p.page_number as u32)
-        .filter(|n| result.images.iter().filter(|i| i.page == *n).count() == 1)
-        .collect();
+    // The picture of a scanned page adds nothing once the page has been read well.
+    let on_page = |n: u32| result.images.iter().filter(|i| i.page == n).count();
+    let well_read = |n: u32| read.get(&n).is_some_and(|r| !r.page.is_poor() && plain_chars(&r.page.text) > 150);
     let mut names = HashMap::new();
-    let kept = result.images.iter().filter(|i| i.duplicate_of.is_none() && !scans.contains(&i.page));
+    let kept = result.images.iter().filter(|i| i.duplicate_of.is_none() && !(on_page(i.page) == 1 && well_read(i.page)));
     for (i, img) in kept.enumerate() {
         let file = req.work_dir.join(format!("liteparse-{i}.{}", img.format));
         if std::fs::write(&file, img.bytes.as_slice()).is_err() {
@@ -368,16 +327,97 @@ fn liteparse(path: &Path, req: &Request) -> Result<Reply> {
         }
         names.insert(img.name.clone(), i);
         names.insert(format!("img_{}.{}", img.id, img.format), i);
-        r.pictures.push(Picture { n: i, file, page: Some(img.page), alt: String::new() });
+        let already_read = read.contains_key(&img.page);
+        r.pictures.push(Picture { n: i, file, page: Some(img.page), alt: String::new(), already_read });
     }
     static REF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"!\[([^\]]*)\]\((img_[^)\s]+)\)").unwrap());
-    r.text = REF
-        .replace_all(&result.text, |c: &regex::Captures| match names.get(&c[2]) {
+    let link = |text: &str| {
+        REF.replace_all(text, |c: &regex::Captures| match names.get(&c[2]) {
             Some(n) => format!("![{}](mdpic:{n})", &c[1]),
             None => String::new(),
         })
-        .into_owned();
+        .into_owned()
+    };
+    if read.is_empty() {
+        r.text = link(&result.text);
+        return Ok(r);
+    }
+    // The words come from the OCR itself. Laying them out again as if they were
+    // the PDF's own text loses words and invents tables.
+    let mut parts = vec![];
+    for p in &result.pages {
+        let n = p.page_number as u32;
+        let Some(ocr) = read.get(&n) else {
+            parts.push(link(&p.markdown));
+            continue;
+        };
+        if ocr.page.is_poor() && !ocr.page.words.is_empty() {
+            parts.push(format!(
+                "> Page {n} was hard to read ({:.0}% sure). Parts that could not be read, such as handwriting, are left out here.",
+                ocr.page.confidence * 100.0
+            ));
+        }
+        parts.push(ocr.page.good_text());
+        parts.extend(REF.find_iter(&p.markdown).map(|m| link(m.as_str())));
+        if ocr.page.is_poor() && o.want_pictures && on_page(n) == 0 && !ocr.page.words.is_empty() {
+            let i = r.pictures.len();
+            r.pictures.push(Picture { n: i, file: ocr.file.clone(), page: Some(n), alt: String::new(), already_read: true });
+            parts.push(format!("![](mdpic:{i})"));
+        }
+    }
+    parts.retain(|p| !p.trim().is_empty());
+    r.text = parts.join("\n\n");
     Ok(r)
+}
+
+struct ReadPage {
+    angle: u16,
+    page: ocr::Page,
+    /// The page as a picture.
+    file: PathBuf,
+}
+
+/// Turn pages into pictures and read the words in them, several at a time.
+fn read_pages(lite: &Lite, pages: &[u32], req: &Request) -> Result<HashMap<u32, ReadPage>> {
+    let o = &req.options;
+    let reader = ocr::Reader::new(&Home::default_location()?.0, &o.ocr_languages, o.ocr_best_models)?;
+    let dpi = o.ocr_dpi.clamp(100, 600);
+    let parser = LiteParse::new(LiteParseConfig { dpi: Some(dpi as f32), ..lite.base.clone() });
+    let queue = Mutex::new(pages.iter().copied());
+    let done = Mutex::new(HashMap::new());
+    let one = |page: u32| -> Result<()> {
+        let shots = RUNTIME
+            .block_on(parser.screenshot_input(PdfInput::Bytes(lite.bytes.clone()), Some(vec![page])))
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        for shot in shots {
+            let img = image::load_from_memory(&shot.image_bytes)?.to_luma8();
+            let (angle, read) = reader.read_any_way_up(&img, dpi)?;
+            let file = req.work_dir.join(format!("read-{page}.png"));
+            if read.is_poor() {
+                image::imageops::resize(&img, img.width() / 2, img.height() / 2, image::imageops::FilterType::Triangle).save(&file)?;
+            }
+            done.lock().unwrap().insert(page, ReadPage { angle, page: read, file });
+        }
+        Ok(())
+    };
+    std::thread::scope(|s| -> Result<()> {
+        let jobs: Vec<_> = (0..o.threads.clamp(1, 8).min(pages.len()))
+            .map(|_| {
+                s.spawn(|| -> Result<()> {
+                    loop {
+                        let next = queue.lock().unwrap().next();
+                        let Some(page) = next else { return Ok(()) };
+                        one(page)?;
+                    }
+                })
+            })
+            .collect();
+        for j in jobs {
+            j.join().map_err(|_| anyhow::anyhow!("reading the page pictures failed"))??;
+        }
+        Ok(())
+    })?;
+    Ok(done.into_inner().unwrap())
 }
 
 fn ocr_warnings(warnings: &mut Vec<String>, pages: usize, results: impl Iterator<Item = (f32, usize)>) {
@@ -396,27 +436,6 @@ fn ocr_warnings(warnings: &mut Vec<String>, pages: usize, results: impl Iterator
     }
 }
 
-fn force_ocr(lite: &mut Lite, reader: &ocr::Reader, dpi: u32, pages: &HashSet<u32>, mut warnings: Vec<String>) -> Result<Reply> {
-    let config = LiteParseConfig { dpi: Some(dpi as f32), password: lite.base.password.clone(), ..lite.base.clone() };
-    let mut order: Vec<u32> = pages.iter().copied().collect();
-    order.sort();
-    let parser = LiteParse::new(config);
-    let (mut text, mut seen) = (vec![], vec![]);
-    for page in &order {
-        let shots = RUNTIME
-            .block_on(parser.screenshot_input(PdfInput::Bytes(lite.bytes.clone()), Some(vec![*page])))
-            .map_err(|e| anyhow::anyhow!("{e}"))?;
-        for shot in shots {
-            let img = image::load_from_memory(&shot.image_bytes)?.to_luma8();
-            let (_, p) = reader.read_any_way_up(&img, dpi)?;
-            text.push(ocr::tidy(&p.text));
-            seen.push((p.confidence, p.words.len()));
-        }
-    }
-    ocr_warnings(&mut warnings, order.len(), seen.into_iter());
-    Ok(Reply { text: text.join("\n\n"), pages: order.len(), tool_version: "2.26.0, OCR on every page".into(), warnings, ..Default::default() })
-}
-
 // ---------------------------------------------------------------- Pictures
 
 fn read_picture(path: &Path, o: &Options) -> Result<Reply> {
@@ -428,7 +447,7 @@ fn read_picture(path: &Path, o: &Options) -> Result<Reply> {
     let mut r = Reply { tool_version: "Tesseract".into(), ..Default::default() };
     // Photographs and textures produce scattered nonsense; leave that out.
     if page.confidence >= 0.55 && plain_chars(&page.text) >= 4 {
-        r.text = ocr::tidy(&page.text);
+        r.text = page.good_text();
         ocr_warnings(&mut r.warnings, 1, std::iter::once((page.confidence, page.words.len())));
     }
     Ok(r)
@@ -437,7 +456,7 @@ fn read_picture(path: &Path, o: &Options) -> Result<Reply> {
 fn snapshots(req: &Request, max_chars: usize, dpi: u32) -> Result<Reply> {
     let mut lite = Lite::new(&req.path, req, true)?;
     let config = lite.base.clone();
-    let parsed = lite.parse(None, config.clone())?;
+    let parsed = lite.parse(config.clone())?;
     let with_pictures: HashSet<u32> = parsed.images.iter().map(|i| i.page).collect();
     let pages: Vec<u32> = parsed
         .pages
@@ -460,7 +479,7 @@ fn snapshots(req: &Request, max_chars: usize, dpi: u32) -> Result<Reply> {
     for s in shots {
         let file: PathBuf = req.work_dir.join(format!("page-{:04}.png", s.page_num));
         std::fs::write(&file, &s.image_bytes)?;
-        r.pictures.push(Picture { n: s.page_num as usize, file, page: Some(s.page_num), alt: String::new() });
+        r.pictures.push(Picture { n: s.page_num as usize, file, page: Some(s.page_num), ..Default::default() });
     }
     Ok(r)
 }

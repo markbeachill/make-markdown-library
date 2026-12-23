@@ -157,6 +157,8 @@ pub struct Extras {
     pub speaker_notes: bool,
     /// `full`: report.pdf.md. `short`: report.md.
     pub names: String,
+    /// Shorten names that would make a path too long for many Windows programs.
+    pub short_paths: bool,
     pub index: bool,
     /// One combined library file, as made by the original tool.
     pub combined: bool,
@@ -271,6 +273,7 @@ impl Default for Extras {
             details_at_top: true,
             speaker_notes: true,
             names: "full".into(),
+            short_paths: true,
             index: true,
             combined: false,
             combined_max_mb: 0,

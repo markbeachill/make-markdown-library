@@ -109,6 +109,7 @@ fn plan(job: &Job, found: &Found, files: Vec<Entry>, kept: &[String], known: &Ha
     let names = output::plan_names(
         files.iter().map(|f| f.rel.as_str()).chain(kept.iter().map(String::as_str)),
         job.extras.names == "short",
+        job.extras.short_paths.then(|| output::path_limit(&root)),
         reserved,
     );
     let mut settings: HashMap<String, String> = HashMap::new();

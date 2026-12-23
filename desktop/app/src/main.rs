@@ -83,7 +83,9 @@ fn show(app: &AppHandle) {
         let _ = w.set_focus();
         return;
     }
+    let data = app.state::<Arc<Api>>().home.0.join("window");
     let made = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+        .data_directory(data)
         .title("Markdown Library")
         .inner_size(1180.0, 820.0)
         .min_inner_size(560.0, 480.0)

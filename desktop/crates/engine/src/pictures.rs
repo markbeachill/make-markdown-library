@@ -70,7 +70,7 @@ pub fn process(text: &str, found: &[Picture], is_picture_file: bool, c: &Picture
             of_picture.insert(p.n, None);
             continue;
         }
-        let words = if c.read_text && !is_picture_file && size.is_some_and(|(w, h)| w >= 40 && h >= 16) {
+        let words = if c.read_text && !is_picture_file && !p.already_read && size.is_some_and(|(w, h)| w >= 40 && h >= 16) {
             let r = worker.call(Op::ReadPicture, &p.file, scratch, Options { command: None, ..options.clone() })?;
             if !r.error.is_empty() {
                 out.warnings.push(format!("a picture could not be read: {}", r.error));
