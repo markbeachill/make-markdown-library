@@ -85,6 +85,7 @@ CREATE INDEX IF NOT EXISTS files_status ON files(status);
 CREATE TABLE IF NOT EXISTS pictures(
   rel TEXT, n INTEGER, id TEXT, file TEXT, page INTEGER, text TEXT, description TEXT,
   PRIMARY KEY(rel, n)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS descriptions(id TEXT, asked TEXT, text TEXT, PRIMARY KEY(id, asked)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS zips(rel TEXT PRIMARY KEY, size INTEGER, mtime INTEGER, choice TEXT, problems TEXT) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS runs(
   id INTEGER PRIMARY KEY, trigger TEXT, started TEXT, finished TEXT DEFAULT '', state TEXT, phase TEXT DEFAULT '',
@@ -185,12 +186,17 @@ impl State {
         })?
         .collect::<rusqlite::Result<_>>()?)
     }
-    /// A description already written for the same picture anywhere in the job.
-    pub fn known_description(&self, id: &str) -> Result<Option<String>> {
+    /// A description already written for the same picture and question, so the
+    /// AI is not asked twice even when the document is converted again.
+    pub fn known_description(&self, id: &str, asked: &str) -> Result<Option<String>> {
         Ok(self
             .0
-            .query_row("SELECT description FROM pictures WHERE id=?1 AND description<>'' LIMIT 1", [id], |r| r.get(0))
+            .query_row("SELECT text FROM descriptions WHERE id=?1 AND asked=?2", [id, asked], |r| r.get(0))
             .optional()?)
+    }
+    pub fn remember_description(&self, id: &str, asked: &str, text: &str) -> Result<()> {
+        self.0.execute("INSERT OR REPLACE INTO descriptions VALUES(?1,?2,?3)", [id, asked, text])?;
+        Ok(())
     }
 
     pub fn set_search(&self, rel: &str, text: Option<(&str, &str)>) -> Result<()> {

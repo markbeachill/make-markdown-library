@@ -281,7 +281,12 @@ fn run_inner(home: &Home, job: &Job, state: &State, o: &RunOptions, run: &mut Ru
     }
     std::fs::create_dir_all(&job.output).with_context(|| format!("the output folder {} could not be made", job.output))?;
     let known = state.files()?;
-    let scratch = tempfile::Builder::new().prefix("mdlib-run-").tempdir().context("no space for temporary files")?;
+    // Only this run can be using the job's work folder, so anything there was
+    // left by a run that was cut short.
+    let work = home.0.join("work");
+    std::fs::create_dir_all(&work)?;
+    let _ = std::fs::remove_dir_all(work.join(&job.id));
+    let scratch = tempfile::Builder::new().rand_bytes(0).prefix(&job.id).tempdir_in(&work).context("no space for temporary files")?;
 
     run.phase = "Opening ZIP files".into();
     let mut kept = vec![];
@@ -606,6 +611,7 @@ fn describe_pictures(job: &Job, state: &State, writer: &Writer, run: &mut RunRow
     let c = &job.pictures.describe;
     let mut left = if c.max_per_run == 0 { usize::MAX } else { c.max_per_run };
     let mut failures = 0;
+    let asked = util::sha256(format!("{}\0{}", c.model, c.prompt).as_bytes());
     for f in state.files_with(&["ok"])? {
         let mut pics = state.pictures(&f.rel)?;
         if left == 0 || pics.iter().all(|p| !p.description.is_empty() || p.file.is_empty()) {
@@ -618,12 +624,15 @@ fn describe_pictures(job: &Job, state: &State, writer: &Writer, run: &mut RunRow
             if left == 0 || update(run)? {
                 break;
             }
-            let text = match state.known_description(&p.id)? {
+            let text = match state.known_description(&p.id, &asked)? {
                 Some(t) => t,
                 None => {
                     left -= 1;
                     match describe::describe(c, &folder.join(&p.file)) {
-                        Ok(t) => t,
+                        Ok(t) => {
+                            state.remember_description(&p.id, &asked, &t)?;
+                            t
+                        }
                         Err(e) => {
                             failures += 1;
                             if failures >= 3 {
