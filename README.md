@@ -2,10 +2,11 @@
 
 Make Markdown Library turns messy folders, files, and ZIP archives into reproducible **AI-readable Markdown libraries** with manifests, JSON/YAML indexes, optional split Markdown files, and MarkItDown/LiteParse converter routing.
 
+- **Windows app:** [download the installer](https://github.com/markbeachill/make-markdown-library/releases/download/app-v1.0.0/Markdown-Library-setup.exe) or [read how it works](https://markbeachill.github.io/make-markdown-library/guides/windows-app/). It keeps folders of markdown up to date with your documents, and does not need Python. Its source is in [`desktop/`](desktop/README.md).
 - **Documentation site:** https://markbeachill.github.io/make-markdown-library/
 - **GitHub repository:** https://github.com/markbeachill/make-markdown-library
 - **Latest releases:** https://github.com/markbeachill/make-markdown-library/releases
-- **Download installer:** https://github.com/markbeachill/make-markdown-library/releases/download/v0.4.0/make_markdown_library-0.4.0-py3-none-any.whl
+- **Download the Python tool:** https://github.com/markbeachill/make-markdown-library/releases/download/v0.4.0/make_markdown_library-0.4.0-py3-none-any.whl
 - **Online viewer:** https://markbeachill.github.io/make-markdown-library/viewer/
 
 ```text

@@ -1,0 +1,44 @@
+[package]
+name = "mdlib"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Command line and converter worker for the Markdown Library app"
+
+[dependencies]
+mdlib-engine = { path = "../engine" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+clap = { version = "4", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+regex = "1"
+csv = "1"
+zip = "9"
+roxmltree = "0.21"
+encoding_rs = "0.8"
+chardetng = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "tiff", "webp"] }
+ureq = "3"
+tempfile = "3"
+toml = "1"
+tiny_http = { version = "0.12", optional = true }
+
+# The converters are young and change quickly, so their versions are fixed.
+# Test the whole suite before raising either of them.
+liteparse = { version = "=2.26.0", default-features = false }
+xberg-tesseract = { version = "=1.5.5", features = ["bundle-tessdata-eng"] }
+html-to-markdown-rs = "=3.24.0"
+
+[dependencies.xberg]
+version = "=1.5.5"
+default-features = false
+features = [
+    "tokio-runtime", "simd-utf8", "pdf", "office", "excel", "html", "xml", "email", "iwork",
+    "wordperfect", "notebook",
+]
+
+[features]
+# Serves the app window to an ordinary browser, for interface tests only.
+dev-server = ["dep:tiny_http"]
+

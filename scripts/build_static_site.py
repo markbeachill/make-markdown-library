@@ -59,7 +59,8 @@ class Page:
 PAGES = [
     Page("What is Make Markdown Library?", "index.md", "index.html", "Overview", "Project overview and workflow."),
     Page("Getting started", "getting-started.md", "getting-started/index.html", "Overview", "Install, build, and inspect your first library."),
-    Page("Download", "download.md", "download/index.html", "Overview", "Download the installer package or open the GitHub release."),
+    Page("Download", "download.md", "download/index.html", "Overview", "Download the Windows app, the Python package or the viewer."),
+    Page("Windows app", "guides/windows-app.md", "guides/windows-app/index.html", "Overview", "A desktop app that keeps folders of markdown up to date with your documents."),
     Page("Viewer", "guides/markdown-library-viewer.md", "guides/markdown-library-viewer/index.html", "Overview", "Open and browse generated Markdown libraries."),
     Page("Install Python on Windows", "guides/install-python-windows.md", "guides/install-python-windows/index.html", "Overview", "Check for Python and install it if needed."),
     Page("Install on Windows", "guides/windows-install.md", "guides/windows-install/index.html", "Overview", "Install the tool package and run it on any folder."),
@@ -114,6 +115,8 @@ def relative_link(from_output: str, to_output: str) -> str:
 
 def rewrite_links(text: str, current_source: str, current_output: str) -> str:
     current_dir = (DOCS / current_source).parent
+    # Every page is one folder deeper on the site than in docs/, except the home page.
+    text = re.sub(r"\]\((?:\.\./)*(images/[^)]+)\)", lambda m: f"]({relative_link(current_output, m.group(1))})", text)
 
     def repl(match: re.Match[str]) -> str:
         label, href, anchor = match.group(1), match.group(2), match.group(3) or ""
@@ -129,6 +132,7 @@ def inline(text: str) -> str:
     escaped = html.escape(text)
     escaped = BOLD_RE.sub(r"<strong>\1</strong>", escaped)
     escaped = INLINE_CODE_RE.sub(lambda m: f"<code>{m.group(1)}</code>", escaped)
+    escaped = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", lambda m: f'<img src="{html.escape(m.group(2), quote=True)}" alt="{m.group(1)}" loading="lazy">', escaped)
     escaped = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", lambda m: f'<a href="{html.escape(m.group(2), quote=True)}">{m.group(1)}</a>', escaped)
     return escaped
 
@@ -328,7 +332,7 @@ def template(page: Page, body: str, toc: list[tuple[int, str, str]]) -> str:
     <a class=\"brand\" href=\"{home}\"><span class=\"brand-mark\">M↓</span><span>Make Markdown Library</span></a>
     <div class=\"top-actions\">
       <input class=\"search\" id=\"search\" type=\"search\" placeholder=\"Search docs…\" aria-label=\"Search docs\">
-      <a class=\"pill\" href=\"{download_url}\">Download package</a>
+      <a class=\"pill\" href=\"{download_url}\">Download</a>
       <a class=\"pill\" href=\"{relative_link(page.output, 'viewer/index.html')}\">Viewer</a>
       <a class=\"pill\" href=\"{repo_url}\">GitHub</a>
       <a class=\"pill\" href=\"{llms}\">llms.txt</a>
@@ -377,6 +381,7 @@ def pager(page: Page) -> str:
 def write_assets() -> None:
     assets = SITE / "assets"
     assets.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(DOCS / "images", SITE / "images", dirs_exist_ok=True)
     (assets / "docs.css").write_text(CSS)
     (assets / "docs.js").write_text(JS)
 
@@ -481,6 +486,7 @@ a:hover { text-decoration: underline; }
 .doc-card h2 { margin-top: 2.2em; padding-top: .6em; border-top: 1px solid var(--line); font-size: clamp(1.45rem, 2vw, 2rem); }
 .doc-card h3 { margin-top: 1.8em; font-size: 1.2rem; }
 .doc-card p, .doc-card li { line-height: 1.72; color: color-mix(in srgb, var(--text), var(--muted) 12%); }
+.doc-card img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
 .doc-card ul { padding-left: 1.2rem; }
 .anchor { opacity: 0; margin-left: -1.05em; padding-right: .25em; }
 h1:hover .anchor, h2:hover .anchor, h3:hover .anchor { opacity: 1; }

@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added Markdown Library for Windows, a desktop app in `desktop/` that keeps mirrored folders of markdown up to date, with schedules, search and a choice of conversion tools. It is released separately, as `app-v1.0.0`. The Python tool is unchanged.
 - Added `viewer/`, a first-pass static Markdown Library Viewer source app.
 - Added `view-markdown-library.html`, a one-file standalone viewer for offline use.
 - Published the viewer in the generated site at `site/viewer/index.html` and `site/view-markdown-library.html`.

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Download · Make Markdown Library</title>
-  <meta name="description" content="Download the installer package or open the GitHub release.">
+  <meta name="description" content="Download the Windows app, the Python package or the viewer.">
   <link rel="stylesheet" href="../assets/docs.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
     <a class="brand" href="../index.html"><span class="brand-mark">M↓</span><span>Make Markdown Library</span></a>
     <div class="top-actions">
       <input class="search" id="search" type="search" placeholder="Search docs…" aria-label="Search docs">
-      <a class="pill" href="../download/index.html">Download package</a>
+      <a class="pill" href="../download/index.html">Download</a>
       <a class="pill" href="../viewer/index.html">Viewer</a>
       <a class="pill" href="https://github.com/markbeachill/make-markdown-library">GitHub</a>
       <a class="pill" href="../llms.txt">llms.txt</a>
@@ -26,6 +26,7 @@
 <a class="nav-link" href="../index.html">What is Make Markdown Library?</a>
 <a class="nav-link" href="../getting-started/index.html">Getting started</a>
 <a class="nav-link active" href="../download/index.html">Download</a>
+<a class="nav-link" href="../guides/windows-app/index.html">Windows app</a>
 <a class="nav-link" href="../guides/markdown-library-viewer/index.html">Viewer</a>
 <a class="nav-link" href="../guides/install-python-windows/index.html">Install Python on Windows</a>
 <a class="nav-link" href="../guides/windows-install/index.html">Install on Windows</a>
@@ -56,12 +57,16 @@
       </div>
       <article class="doc-card">
         <h1 id="download-make-markdown-library"><a class="anchor" href="#download-make-markdown-library">#</a>Download Make Markdown Library</h1>
-<p>Use this page if you want to install the tool. You do <strong>not</strong> need to download the source repository to use Make Markdown Library.</p>
-<h2 id="recommended-download"><a class="anchor" href="#recommended-download">#</a>Recommended download</h2>
-<p>Download the Python installer package:</p>
+<p>There are two versions. You do <strong>not</strong> need to download the source repository for either of them.</p>
+<h2 id="windows-app"><a class="anchor" href="#windows-app">#</a>Windows app</h2>
+<p>A desktop app that keeps folders of markdown up to date with your documents. It does not need Python.</p>
+<ul><li><a href="https://github.com/markbeachill/make-markdown-library/releases/download/app-v1.0.0/Markdown-Library-setup.exe">Download the installer: <code>Markdown-Library-setup.exe</code></a></li><li><a href="https://github.com/markbeachill/make-markdown-library/releases/download/app-v1.0.0/Markdown-Library-portable.zip">Download the portable version: <code>Markdown-Library-portable.zip</code></a></li></ul>
+<p>Windows may say it protected your PC, because the app is new and is not signed. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. See <a href="../guides/windows-app/index.html">Windows app</a> for how to use it.</p>
+<h2 id="python-tool"><a class="anchor" href="#python-tool">#</a>Python tool</h2>
+<p>For Windows, Mac and Linux. Download the Python installer package:</p>
 <ul><li><a href="https://github.com/markbeachill/make-markdown-library/releases/download/v0.4.0/make_markdown_library-0.4.0-py3-none-any.whl">Download installer: <code>make_markdown_library-0.4.0-py3-none-any.whl</code></a></li></ul>
 <p>This is the file used by the Windows install guide. Your browser may not know how to open a <code>.whl</code> file. That is normal. Do <strong>not</strong> double-click it. Install it from PowerShell.</p>
-<h2 id="install-after-downloading"><a class="anchor" href="#install-after-downloading">#</a>Install after downloading</h2>
+<h2 id="install-the-python-tool-after-downloading"><a class="anchor" href="#install-the-python-tool-after-downloading">#</a>Install the Python tool after downloading</h2>
 <p>If the file is in your Downloads folder, run this in PowerShell:</p>
 <div class="code-card copyable" data-lang="powershell"><button class="copy" type="button">Copy</button><pre><code>py -m pip install --user &quot;$env:USERPROFILE\Downloads\make_markdown_library-0.4.0-py3-none-any.whl&quot;</code></pre></div>
 <p>Then check the install:</p>
@@ -73,7 +78,7 @@
 <ul><li><a href="https://markbeachill.github.io/make-markdown-library/viewer/">Open the online viewer</a></li><li><a href="https://markbeachill.github.io/make-markdown-library/view-markdown-library.html">Download the standalone viewer: <code>view-markdown-library.html</code></a></li></ul>
 <p>The standalone viewer is one HTML file. It does not install anything. Save it anywhere, double-click it, then choose a Markdown file from your computer.</p>
 <h2 id="alternative-open-the-github-release-page"><a class="anchor" href="#alternative-open-the-github-release-page">#</a>Alternative: open the GitHub release page</h2>
-<p>If the direct installer link does not work, open the release page and download the <code>.whl</code> file from the <strong>Assets</strong> section:</p>
+<p>If the direct link to the Python tool does not work, open the release page and download the <code>.whl</code> file from the <strong>Assets</strong> section:</p>
 <ul><li><a href="https://github.com/markbeachill/make-markdown-library/releases/tag/v0.4.0">Open release v0.4.0</a></li><li><a href="https://github.com/markbeachill/make-markdown-library/releases/latest">Open latest release</a></li></ul>
 <p>The release page also shows GitHub’s automatic source-code downloads. Those are for developers. Normal users should choose the <code>.whl</code> installer file.</p>
 <h2 id="what-should-i-download"><a class="anchor" href="#what-should-i-download">#</a>What should I download?</h2>
@@ -83,8 +88,16 @@
 <th>Use it for</th>
 </tr></thead><tbody>
 <tr>
+<td><code>Markdown-Library-setup.exe</code></td>
+<td>Installing the Windows app</td>
+</tr>
+<tr>
+<td><code>Markdown-Library-portable.zip</code></td>
+<td>Using the Windows app without installing it</td>
+</tr>
+<tr>
 <td><code>make_markdown_library-0.4.0-py3-none-any.whl</code></td>
-<td>Installing the tool</td>
+<td>Installing the Python tool</td>
 </tr>
 <tr>
 <td><code>Source code (zip)</code></td>
@@ -95,19 +108,20 @@
 <td>Reading or modifying the repository source on Unix-like systems</td>
 </tr>
 </tbody></table></div>
-<h2 id="after-installation"><a class="anchor" href="#after-installation">#</a>After installation</h2>
+<h2 id="after-installing-the-python-tool"><a class="anchor" href="#after-installing-the-python-tool">#</a>After installing the Python tool</h2>
 <p>You can delete the downloaded <code>.whl</code> file after installation. The tool is installed into Python’s user package area, not into your Downloads folder.</p>
       </article>
-      <nav class="pager"><a class="pager-item" href="../getting-started/index.html"><span>Previous</span><strong>Getting started</strong></a><a class="pager-item next" href="../guides/markdown-library-viewer/index.html"><span>Next</span><strong>Viewer</strong></a></nav>
+      <nav class="pager"><a class="pager-item" href="../getting-started/index.html"><span>Previous</span><strong>Getting started</strong></a><a class="pager-item next" href="../guides/windows-app/index.html"><span>Next</span><strong>Windows app</strong></a></nav>
     </main>
     <aside class="toc">
       <div class="side-heading">On this page</div>
-      <a class="toc-link depth-2" href="#recommended-download">Recommended download</a>
-<a class="toc-link depth-2" href="#install-after-downloading">Install after downloading</a>
+      <a class="toc-link depth-2" href="#windows-app">Windows app</a>
+<a class="toc-link depth-2" href="#python-tool">Python tool</a>
+<a class="toc-link depth-2" href="#install-the-python-tool-after-downloading">Install the Python tool after downloading</a>
 <a class="toc-link depth-2" href="#download-the-viewer">Download the viewer</a>
 <a class="toc-link depth-2" href="#alternative-open-the-github-release-page">Alternative: open the GitHub release page</a>
 <a class="toc-link depth-2" href="#what-should-i-download">What should I download?</a>
-<a class="toc-link depth-2" href="#after-installation">After installation</a>
+<a class="toc-link depth-2" href="#after-installing-the-python-tool">After installing the Python tool</a>
     </aside>
   </div>
   <script src="../assets/docs.js"></script>

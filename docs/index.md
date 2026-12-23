@@ -4,8 +4,14 @@ Make Markdown Library turns messy folders, files, and ZIP archives into reproduc
 
 It is a local-first document ingestion tool. It gathers source material, preserves source boundaries, converts supported files to Markdown, writes a human-readable manifest, and records a machine-readable JSON or YAML index that can be used later for rebuilds, audits, search, and automation.
 
+## Two ways to use it
+
+- **[Windows app](guides/windows-app.md)**: a desktop app that keeps folders of markdown up to date with your documents. It has schedules, search and several conversion tools, and does not need Python.
+- **Python tool**: a command and a simple window that build one library file from a folder, file or ZIP archive. The rest of this page describes it.
+
 ## Install and download
 
+- [Download the Windows app](guides/windows-app.md)
 - [Download Make Markdown Library](download.md)
 - [Open the Markdown Library Viewer](guides/markdown-library-viewer.md)
 - [Install on Windows](guides/windows-install.md)
@@ -14,7 +20,7 @@ It is a local-first document ingestion tool. It gathers source material, preserv
 - [View the GitHub repository](https://github.com/markbeachill/make-markdown-library)
 - [Open the published documentation site](https://markbeachill.github.io/make-markdown-library/)
 
-The user-facing download is the Python wheel installer. The GitHub repository is for source code, issues, and developer work.
+The Python tool is downloaded as a wheel package. The GitHub repository is for source code, issues, and developer work.
 
 ## What can it do?
 
@@ -45,6 +51,7 @@ The user-facing download is the Python wheel installer. The GitHub repository is
 
 ## Start here
 
+- [Windows app](guides/windows-app.md)
 - [Getting started](getting-started.md)
 - [Download Make Markdown Library](download.md)
 - [Open the Markdown Library Viewer](guides/markdown-library-viewer.md)
