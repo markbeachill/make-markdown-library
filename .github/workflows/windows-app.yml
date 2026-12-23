@@ -18,6 +18,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
   CARGO_TARGET_DIR: ${{ github.workspace }}/target
+  # LiteParse downloads PDFium to this folder.
+  XDG_CACHE_HOME: ${{ github.workspace }}/target/downloads
 
 jobs:
   build:
@@ -29,7 +31,8 @@ jobs:
         working-directory: desktop
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: cache
         with:
           path: |
             ~/.cargo/registry
@@ -41,9 +44,10 @@ jobs:
         run: rustup update stable --no-self-update && rustup default stable && rustc --version
 
       - name: Build the converters
+        id: build
         run: |
           cargo build --release --locked -p mdlib
-          cp ../target/release/deps/pdfium.dll ../target/release/
+          cp $(find ../target/downloads -name pdfium.dll) ../target/release/
           mkdir -p app/bin
           cp ../target/release/mdlib.exe app/bin/mdlib-x86_64-pc-windows-msvc.exe
           cp ../target/release/pdfium.dll app/bin/
@@ -67,6 +71,15 @@ jobs:
         with:
           name: windows-app
           path: dist/*
+      # Saved even when a later step fails, because the first build takes so long.
+      - uses: actions/cache/save@v4
+        if: always() && steps.cache.outputs.cache-hit != 'true' && steps.build.outcome == 'success'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   window:
     runs-on: ubuntu-latest
@@ -76,7 +89,8 @@ jobs:
         working-directory: desktop
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: cache
         with:
           path: |
             ~/.cargo/registry
@@ -85,13 +99,25 @@ jobs:
           key: window-${{ runner.os }}-${{ hashFiles('desktop/Cargo.lock') }}-${{ hashFiles('desktop/crates/**/*.rs') }}
           restore-keys: window-${{ runner.os }}-${{ hashFiles('desktop/Cargo.lock') }}-
       - run: rustup update stable --no-self-update && rustup default stable
-      - name: Test the window in a browser
+      - name: Build the converters
+        id: build
         run: |
           cargo build --release --locked -p mdlib --features dev-server
-          cp ../target/release/deps/libpdfium.so ../target/release/
+          cp $(find ../target/downloads -name libpdfium.so) ../target/release/
+      - name: Test the window in a browser
+        run: |
           npm install --silent --no-save --prefix app/tests playwright@1
           npx --prefix app/tests playwright install --with-deps chromium
           node app/tests/window.mjs ../target/release/mdlib
+      # Saved even when a later step fails, because the first build takes so long.
+      - uses: actions/cache/save@v4
+        if: always() && steps.cache.outputs.cache-hit != 'true' && steps.build.outcome == 'success'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # Merging a new version number into main publishes it.
   release:
