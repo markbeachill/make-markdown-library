@@ -309,7 +309,7 @@ fn liteparse(path: &Path, req: &Request) -> Result<Reply> {
     }
     let unread = read.values().filter(|r| r.page.is_unread()).count();
     if unread > 0 {
-        warnings.push(format!("no text could be read on {unread} page(s)"));
+        warnings.push(format!("most of {unread} page(s) could not be read"));
     }
     ocr_warnings(&mut warnings, read.len(), read.values().map(|r| (r.page.confidence, r.page.words.len())));
 
@@ -358,14 +358,14 @@ fn liteparse(path: &Path, req: &Request) -> Result<Reply> {
         let (text, left_out) = ocr.page.good_text();
         let unread = ocr.page.is_unread();
         if unread {
-            parts.push(format!("> No text could be read on page {n}. It may be handwriting or a picture."));
+            parts.push(format!("> Most of page {n} could not be read. It may be handwriting or a picture."));
         } else if ocr.page.is_poor() && !ocr.page.words.is_empty() {
             parts.push(format!(
                 "> Page {n} was hard to read ({:.0}% sure). Parts that could not be read, such as handwriting, are left out here.",
                 ocr.page.confidence * 100.0
             ));
         } else if left_out {
-            parts.push(format!("> Some lines on page {n} could not be read, such as handwriting. They are left out here."));
+            parts.push(format!("> Some lines on page {n} could not be read, such as handwriting or a logo. They are left out here."));
         }
         parts.push(text);
         let own = result.images.iter().filter(|i| i.page == n).filter_map(|i| names.get(&i.name));

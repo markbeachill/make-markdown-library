@@ -21,8 +21,8 @@ pub struct Page {
     pub text: String,
     /// Average certainty from 0 to 1.
     pub confidence: f32,
-    /// Whether anything is written or drawn on the page.
-    ink: bool,
+    /// How much of the page has writing or drawing on it that gave no words.
+    unread: f32,
     /// How far Tesseract found the lines turned clockwise.
     turned: u16,
 }
@@ -35,9 +35,10 @@ impl Page {
         self.confidence < POOR
     }
 
-    /// There is something on the page, but none of it could be read.
+    /// Much is written or drawn on the page, but at most a few labels could be read.
     pub fn is_unread(&self) -> bool {
-        self.words.is_empty() && self.ink
+        let letters = letters(&self.words.iter().collect::<Vec<_>>());
+        (letters == 0.0 && self.unread > 0.003) || (letters < 150.0 && self.unread > 0.08)
     }
 
     /// The text worth keeping, and whether any was left out. On a poor page that
@@ -48,6 +49,9 @@ impl Page {
         for line in self.text.lines() {
             let line: Vec<&Word> = line.split_whitespace().filter_map(|_| words.next()).collect();
             let kept: Vec<&[&Word]> = if sure(&line) > if self.is_poor() { 0.8 } else { 0.5 } {
+                vec![&line]
+            } else if !self.is_poor() && long_words(&line) {
+                // Dense typing scores badly, but nonsense seldom has long words.
                 vec![&line]
             } else if letters(&line) < 2.0 {
                 // Page numbers, dashes and gaps.
@@ -135,7 +139,7 @@ impl Reader {
             if page.text.split_whitespace().ne(page.words.iter().map(|w| w.0.trim())) {
                 page.text = lines_of(&page.words);
             }
-            page.ink = has_ink(img);
+            page.unread = unread(img, &page.words);
             bars(&mut page);
             page.turned = direction(&page.words);
             if !page.words.is_empty() {
@@ -196,6 +200,12 @@ fn sure(words: &[&Word]) -> f32 {
     words.iter().map(|w| letters(&[w]) * w.2).sum::<f32>() / letters(words).max(2.0)
 }
 
+fn long_words(words: &[&Word]) -> bool {
+    let all = letters(words);
+    let long: Vec<&Word> = words.iter().copied().filter(|w| letters(&[w]) >= 5.0).collect();
+    all >= 15.0 && letters(&long) >= all * 0.6
+}
+
 fn letters(words: &[&Word]) -> f32 {
     words.iter().flat_map(|w| w.0.chars()).filter(|c| c.is_alphanumeric()).count() as f32
 }
@@ -213,19 +223,44 @@ fn lines_of(words: &[Word]) -> String {
     out
 }
 
-/// Whether enough of the page, away from its edges, is darker than the paper.
-fn has_ink(img: &GrayImage) -> bool {
+/// The share of the page, in small cells, that has pen strokes, type or drawing
+/// outside the words that were read. Ruled lines, folds and dark edges do not count.
+fn unread(img: &GrayImage, words: &[Word]) -> f32 {
+    const COLS: u32 = 40;
+    const ROWS: u32 = 56;
     let (w, h) = img.dimensions();
+    let (cw, ch) = (w / COLS, h / ROWS);
+    if cw < 4 || ch < 4 {
+        return 0.0;
+    }
     let mut counts = [0u32; 256];
-    for y in (h / 20..h - h / 20).step_by(2) {
-        for x in (w / 20..w - w / 20).step_by(2) {
-            counts[img.get_pixel(x, y).0[0] as usize] += 1;
-        }
+    for p in img.pixels().step_by(7) {
+        counts[p.0[0] as usize] += 1;
     }
     let total: u32 = counts.iter().sum();
     let mut seen = 0;
     let paper = counts.iter().position(|c| { seen += c; seen * 2 >= total }).unwrap_or(255);
-    counts[..paper.saturating_sub(50)].iter().sum::<u32>() as f32 > total as f32 * 0.0015
+    let dark = paper.saturating_sub(50) as u8;
+    let mut found = 0;
+    for (cx, cy) in (2..COLS - 2).flat_map(|x| (2..ROWS - 2).map(move |y| (x, y))) {
+        let (x0, y0) = (cx * cw, cy * ch);
+        let (l, t, r, b) = (x0 as f32, y0 as f32, (x0 + cw) as f32, (y0 + ch) as f32);
+        if words.iter().any(|(_, o, _)| o[0] < r && o[2] > l && o[1] < b && o[3] > t) {
+            continue;
+        }
+        let is_dark = |x: u32, y: u32| img.get_pixel(x0 + x, y0 + y).0[0] < dark;
+        // Rows and columns that are dark nearly all the way are ruled lines or shadows.
+        let clear_rows: Vec<u32> = (0..ch).filter(|y| (0..cw).filter(|x| is_dark(*x, *y)).count() < cw as usize * 4 / 5).collect();
+        let clear_cols: Vec<u32> = (0..cw).filter(|x| (0..ch).filter(|y| is_dark(*x, *y)).count() < ch as usize * 4 / 5).collect();
+        let hr = clear_rows.iter().filter(|y| clear_cols.iter().any(|x| is_dark(*x, **y))).count() as f32;
+        let hc = clear_cols.iter().filter(|x| clear_rows.iter().any(|y| is_dark(**x, *y))).count() as f32;
+        let n = clear_rows.iter().map(|y| clear_cols.iter().filter(|x| is_dark(**x, *y)).count()).sum::<usize>();
+        // What is left of a solid shape fills the box around it; writing does not.
+        if hr > ch as f32 * 0.3 && hc > cw as f32 * 0.3 && (n as f32) < hr * hc * 0.6 {
+            found += 1;
+        }
+    }
+    found as f32 / ((COLS - 4) * (ROWS - 4)) as f32
 }
 
 /// In plain typefaces a capital I looks like an upright bar. Put it back, unless
@@ -252,7 +287,7 @@ fn bars(page: &mut Page) {
                 let next = if rest.is_empty() { old.get(i).map(|w| clean(&w.0)).unwrap_or_default() } else { rest.to_string() };
                 let column = at.iter().filter(|x| (*x - w.1[0]).abs() < 12.0).count() >= 3;
                 AFTER.contains(&format!(" {next} "))
-                    || (rest.is_empty() && !column && next.starts_with(|c: char| c.is_ascii_lowercase()))
+                    || (rest.is_empty() && !column && next.starts_with(|c: char| c.is_ascii_lowercase()) && next != "of")
             });
             let rest = w.0.trim().trim_start_matches('|');
             let new = match (bar, rest) {
@@ -361,15 +396,31 @@ mod tests {
     }
 
     #[test]
-    fn a_page_with_marks_is_told_from_a_blank_one() {
-        let mut img = GrayImage::from_pixel(1000, 1000, image::Luma([240]));
-        for i in 0..60 {
-            img.put_pixel(2, i, image::Luma([0]));
+    fn a_page_with_writing_is_told_from_a_blank_one() {
+        let mut img = GrayImage::from_pixel(1000, 1400, image::Luma([240]));
+        // Ruled lines, a fold and a dark strip are not writing.
+        for (x, y) in (0..1000).flat_map(|x| (0..1400).map(move |y| (x, y))) {
+            if y % 60 < 2 || (500..504).contains(&x) || (910..960).contains(&x) {
+                img.put_pixel(x, y, image::Luma([20]));
+            }
         }
-        assert!(!has_ink(&img));
-        for (x, y) in (300..700).flat_map(|x| (500..506).map(move |y| (x, y))) {
-            img.put_pixel(x, y, image::Luma([40]));
+        assert_eq!(unread(&img, &[]), 0.0);
+        for i in 0..8000u32 {
+            let (x, y) = (150 + i % 640, 200 + (i / 640) * 60 + (((i as f32) / 9.0).sin() * 20.0 + 20.0) as u32);
+            for d in 0..4 {
+                img.put_pixel(x, y + d, image::Luma([40]));
+            }
         }
-        assert!(has_ink(&img));
+        assert!(unread(&img, &[]) > 0.08, "{}", unread(&img, &[]));
+        // Once words cover it, nothing is left unread.
+        assert_eq!(unread(&img, &[("x".into(), [0.0, 0.0, 1000.0, 1400.0], 1.0)]), 0.0);
+    }
+
+    #[test]
+    fn dense_typing_is_kept_even_when_uncertain() {
+        let typed: &[(&str, f32)] = &[("Please", 0.96), ("answer", 0.95), ("below", 0.96)];
+        let dense: &[(&str, f32)] = &[("thecouncilagreedthatthewallshouldberepaired", 0.3)];
+        let p = page(&[typed, dense, typed, typed]);
+        assert!(p.good_text().0.contains("councilagreed"));
     }
 }
