@@ -44,7 +44,11 @@ jobs:
         run: rustup update stable --no-self-update && rustup default stable && rustc --version
 
       - name: Install zlib, which the WordPerfect reader needs
-        run: vcpkg install zlib:x64-windows-static-md
+        run: |
+          vcpkg install zlib:x64-windows-static-md
+          # The file name changes between zlib versions. The reader's build looks for this one.
+          cd /c/vcpkg/installed/x64-windows-static-md/lib && ls
+          [ -f zlibstatic.lib ] || cp "$(ls *.lib | head -1)" zlibstatic.lib
       - name: Build the converters
         run: |
           cargo build --release --locked -p mdlib
