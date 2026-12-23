@@ -248,13 +248,14 @@ fn a_custom_tool_can_be_used_and_a_broken_one_falls_back() {
     tool("no-such-program", "\"{input}\"");
     assert!(b.run().contains("1 converted"));
     assert!(b.doc("a.txt.md").contains("converter: \"text"));
+    // Both print the matching line with its number.
     if cfg!(windows) {
-        tool("cmd", "\"/c\",\"echo A result from a custom tool & rem\",\"{input}\"");
+        tool("findstr", "\"/n\",\"committee\",\"{input}\"");
     } else {
-        tool("/bin/sh", "\"-c\",\"echo A result from a custom tool\",\"{input}\"");
+        tool("grep", "\"-n\",\"committee\",\"{input}\"");
     }
     assert!(b.run().contains("1 converted"));
-    assert!(b.doc("a.txt.md").contains("A result from a custom tool"), "{}", b.doc("a.txt.md"));
+    assert!(b.doc("a.txt.md").contains("1:The committee met"), "{}", b.doc("a.txt.md"));
 }
 
 #[test]

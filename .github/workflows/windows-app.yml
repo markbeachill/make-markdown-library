@@ -58,7 +58,7 @@ jobs:
           cp ../target/release/pdfium.dll app/bin/
           python tools/licences.py app/bin/licences.txt
       - name: Test the engine and converters
-        run: cargo test --release --locked --workspace
+        run: cargo test --release --locked --workspace --no-fail-fast
       - name: Build the app and installer
         run: cd app && npx --yes @tauri-apps/cli@2 build --ci -- --locked
       - name: Gather the downloads
