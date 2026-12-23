@@ -13,6 +13,7 @@ pub mod config;
 pub mod convert;
 pub mod describe;
 pub mod library;
+pub mod linked;
 pub mod ooxml;
 pub mod output;
 pub mod pictures;

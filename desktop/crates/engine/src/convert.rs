@@ -8,7 +8,7 @@ use crate::proto::{INCOMPLETE, Op, Options, Reply, UNSURE};
 use crate::quality::{self, Quality};
 use crate::state::{Attempt, PictureRow};
 use crate::tools::{Found, PICTURES, Route};
-use crate::{ooxml, util};
+use crate::{linked, ooxml, util};
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -84,7 +84,7 @@ pub fn convert(job: &Job, path: &Path, ext: &str, route: &Route, found: &Found, 
             break;
         }
     }
-    let Some((tool, reply, q)) = best else {
+    let Some((tool, mut reply, q)) = best else {
         let damaged = attempts.iter().find(|a| a.result == DAMAGED);
         let error = damaged
             .into_iter()
@@ -116,6 +116,7 @@ pub fn convert(job: &Job, path: &Path, ext: &str, route: &Route, found: &Found, 
     if !q.problem.is_empty() && !is_picture && !empty_file {
         out.warnings.insert(0, format!("check this one: {}", q.problem));
     }
+    linked::bring(path, ext, options.want_pictures, scratch, &mut reply);
     let pics = pictures::process(&reply.text, &reply.pictures, is_picture, &job.pictures, worker, scratch, &options)?;
     out.warnings.extend(pics.warnings);
     out.files = pics.files;

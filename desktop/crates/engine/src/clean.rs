@@ -10,6 +10,7 @@ macro_rules! pattern {
     };
 }
 pattern!(ENTITY, r"&(#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|amp|lt|gt|quot|apos|nbsp);");
+pattern!(ADDRESS, r"\]\([^)\s]*&amp;[^)\s]*\)");
 pattern!(LONG_NUMBER, r"\b\d+\.\d{8,}\b");
 pattern!(MESSAGE_ID, r"(?m)^\*\*Message-ID\*\*:.*\n\n?");
 pattern!(EXCHANGE, r"(?i)\s*\\?<?/o=[^\n>;,]*?/cn=[^\n>;,\s]*\\?>?");
@@ -24,6 +25,8 @@ pub fn reply(tool: &str, ext: &str, r: &mut Reply) {
         r.text = without_front_matter(&r.text).to_string();
     }
     r.text = entities(&r.text);
+    // Some programs encode web addresses twice.
+    r.text = ADDRESS.replace_all(&r.text, |c: &Captures| c[0].replace("&amp;", "&")).into_owned();
     if matches!(ext, "xlsx" | "xlsm" | "xls" | "ods") {
         r.text = LONG_NUMBER.replace_all(&r.text, |c: &Captures| number(&c[0])).into_owned();
     }
@@ -125,5 +128,8 @@ mod tests {
         assert_eq!(r.warnings, ["an attached file was not converted, because its type (application/zip) cannot be read here"]);
         assert_eq!(without_front_matter("---\ntitle: T\n---\n\n# News"), "# News");
         assert_eq!(without_front_matter("---\nA sentence\n---\n\nMore"), "---\nA sentence\n---\n\nMore");
+        let mut r = Reply { text: "[a](https://x.org/?a=1&amp;amp;b=2) &amp;amp;".into(), ..Default::default() };
+        reply("xberg", "docx", &mut r);
+        assert_eq!(r.text, "[a](https://x.org/?a=1&b=2) &amp;");
     }
 }

@@ -12,12 +12,17 @@ pub struct Reader {
     language: String,
 }
 
+/// A word, where it is (left, top, right, bottom), and how certain it is.
+type Word = (String, [f32; 4], f32);
+
 #[derive(Clone, Default)]
 pub struct Page {
-    pub words: Vec<(String, [f32; 4], f32)>,
+    pub words: Vec<Word>,
     pub text: String,
     /// Average certainty from 0 to 1.
     pub confidence: f32,
+    /// Whether anything is written or drawn on the page.
+    ink: bool,
     /// How far Tesseract found the lines turned clockwise.
     turned: u16,
 }
@@ -30,34 +35,34 @@ impl Page {
         self.confidence < POOR
     }
 
-    /// The text worth keeping. On a poor page that is only the lines that were
-    /// read with some certainty, such as the printed parts of a form.
-    pub fn good_text(&self) -> String {
-        if !self.is_poor() {
-            return tidy(&self.text);
-        }
-        let mut lines: Vec<Vec<&(String, [f32; 4], f32)>> = vec![];
-        for w in &self.words {
-            match lines.last_mut() {
-                Some(line) if w.1[0] >= line.last().unwrap().1[0] => line.push(w),
-                _ => lines.push(vec![w]),
+    /// There is something on the page, but none of it could be read.
+    pub fn is_unread(&self) -> bool {
+        self.words.is_empty() && self.ink
+    }
+
+    /// The text worth keeping, and whether any was left out. On a poor page that
+    /// is only what was read with some certainty, such as the printed parts of a form.
+    pub fn good_text(&self) -> (String, bool) {
+        let mut words = self.words.iter();
+        let (mut out, mut left_out) = (String::new(), false);
+        for line in self.text.lines() {
+            let line: Vec<&Word> = line.split_whitespace().filter_map(|_| words.next()).collect();
+            let kept: Vec<&[&Word]> = if sure(&line) > if self.is_poor() { 0.8 } else { 0.5 } {
+                vec![&line]
+            } else if letters(&line) < 2.0 {
+                // Page numbers, dashes and gaps.
+                if self.is_poor() && !line.is_empty() { vec![] } else { vec![&line] }
+            } else {
+                // A printed question is often followed by a handwritten answer.
+                left_out = true;
+                line.split(|w| w.2 < 0.88).filter(|r| r.len() >= 3 && sure(r) > 0.9).collect()
+            };
+            for r in kept {
+                out.push_str(&r.iter().map(|w| w.0.trim()).collect::<Vec<_>>().join(" "));
+                out.push('\n');
             }
         }
-        let letters = |w: &(String, [f32; 4], f32)| w.0.chars().filter(|c| c.is_alphanumeric()).count() as f32;
-        let sure = |words: &[&(String, [f32; 4], f32)]| {
-            let total: f32 = words.iter().map(|w| letters(w)).sum();
-            total >= 3.0 && words.iter().map(|w| letters(w) * w.2).sum::<f32>() / total > 0.75
-        };
-        let mut kept: Vec<String> = vec![];
-        for line in &lines {
-            // A printed question is often followed by a handwritten answer.
-            let runs: Vec<&[&(String, [f32; 4], f32)]> =
-                if sure(line) { vec![line] } else { line.split(|w| w.2 < 0.8).filter(|r| r.len() >= 3).collect() };
-            for r in runs.into_iter().filter(|r| sure(r)) {
-                kept.push(r.iter().map(|w| w.0.trim()).collect::<Vec<_>>().join(" "));
-            }
-        }
-        kept.join("\n")
+        (tidy(&out), left_out)
     }
 
     /// How much this looks like real writing: certain, reasonably long words.
@@ -126,6 +131,12 @@ impl Reader {
                     }
                 }
             }
+            // The text and the words must agree for lines to be judged by their words.
+            if page.text.split_whitespace().ne(page.words.iter().map(|w| w.0.trim())) {
+                page.text = lines_of(&page.words);
+            }
+            page.ink = has_ink(img);
+            bars(&mut page);
             page.turned = direction(&page.words);
             if !page.words.is_empty() {
                 page.confidence = page.words.iter().map(|w| w.2).sum::<f32>() / page.words.len() as f32;
@@ -180,9 +191,89 @@ impl Reader {
     }
 }
 
+/// How certain a run of words is, counting long words for more.
+fn sure(words: &[&Word]) -> f32 {
+    words.iter().map(|w| letters(&[w]) * w.2).sum::<f32>() / letters(words).max(2.0)
+}
+
+fn letters(words: &[&Word]) -> f32 {
+    words.iter().flat_map(|w| w.0.chars()).filter(|c| c.is_alphanumeric()).count() as f32
+}
+
+fn lines_of(words: &[Word]) -> String {
+    let mut out = String::new();
+    let mut last = f32::MAX;
+    for (w, b, _) in words {
+        if !out.is_empty() {
+            out.push(if b[0] >= last { ' ' } else { '\n' });
+        }
+        out.push_str(&w.split_whitespace().collect::<String>());
+        last = b[0];
+    }
+    out
+}
+
+/// Whether enough of the page, away from its edges, is darker than the paper.
+fn has_ink(img: &GrayImage) -> bool {
+    let (w, h) = img.dimensions();
+    let mut counts = [0u32; 256];
+    for y in (h / 20..h - h / 20).step_by(2) {
+        for x in (w / 20..w - w / 20).step_by(2) {
+            counts[img.get_pixel(x, y).0[0] as usize] += 1;
+        }
+    }
+    let total: u32 = counts.iter().sum();
+    let mut seen = 0;
+    let paper = counts.iter().position(|c| { seen += c; seen * 2 >= total }).unwrap_or(255);
+    counts[..paper.saturating_sub(50)].iter().sum::<u32>() as f32 > total as f32 * 0.0015
+}
+
+/// In plain typefaces a capital I looks like an upright bar. Put it back, unless
+/// the bars stand above each other as the lines of a table do.
+fn bars(page: &mut Page) {
+    // Words that follow "I" but hardly ever start a table cell.
+    const AFTER: &str = " am was have had has will would can could do did don't didn't can't couldn't wouldn't won't haven't \
+        wasn't think thought know knew want wanted need needed feel felt got get just also really hope wish said say \
+        should may might must shall agree believe understand suppose guess mean see saw went \
+        began started said sent took made found gave came told asked worked attended completed enjoyed learned learnt wrote \
+        received 'm 've 'll 'd ";
+    let at: Vec<f32> = page.words.iter().filter(|w| w.0.trim() == "|").map(|w| w.1[0]).collect();
+    let old = std::mem::take(&mut page.words);
+    let mut lines: Vec<Vec<String>> = vec![];
+    let mut i = 0;
+    for line in page.text.lines() {
+        let mut out = vec![];
+        for _ in line.split_whitespace() {
+            let Some(w) = old.get(i) else { break };
+            i += 1;
+            let clean = |w: &str| w.trim().trim_end_matches([',', '.']).replace('’', "'");
+            let word = clean(&w.0);
+            let bar = word.strip_prefix('|').is_some_and(|rest| {
+                let next = if rest.is_empty() { old.get(i).map(|w| clean(&w.0)).unwrap_or_default() } else { rest.to_string() };
+                let column = at.iter().filter(|x| (*x - w.1[0]).abs() < 12.0).count() >= 3;
+                AFTER.contains(&format!(" {next} "))
+                    || (rest.is_empty() && !column && next.starts_with(|c: char| c.is_ascii_lowercase()))
+            });
+            let rest = w.0.trim().trim_start_matches('|');
+            let new = match (bar, rest) {
+                (false, _) => vec![w.0.trim().to_string()],
+                (true, r) if r.is_empty() || r.starts_with(['\'', '’']) => vec![format!("I{r}")],
+                // The bar was joined to the next word, as in "|am".
+                (true, r) => vec!["I".into(), r.to_string()],
+            };
+            for n in new {
+                page.words.push((n.clone(), w.1, w.2));
+                out.push(n);
+            }
+        }
+        lines.push(out);
+    }
+    page.text = lines.iter().map(|l| l.join(" ")).collect::<Vec<_>>().join("\n");
+}
+
 /// Lines that run up or down the page have words that are taller than wide.
 /// The order of the words then says which way the page is turned.
-fn direction(words: &[(String, [f32; 4], f32)]) -> u16 {
+fn direction(words: &[Word]) -> u16 {
     let long: Vec<&[f32; 4]> = words.iter().filter(|w| w.0.chars().count() >= 4).map(|w| &w.1).collect();
     let tall = long.iter().filter(|b| b[3] - b[1] > b[2] - b[0]).count();
     if long.len() < 4 || tall * 3 < long.len() * 2 {
@@ -230,4 +321,55 @@ pub fn tidy(text: &str) -> String {
         .filter(|p| p.chars().filter(|c| c.is_alphanumeric()).count() >= 2)
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn page(lines: &[&[(&str, f32)]]) -> Page {
+        let mut p = Page::default();
+        for (y, line) in lines.iter().enumerate() {
+            for (x, (w, c)) in line.iter().enumerate() {
+                p.words.push((w.to_string(), [x as f32 * 100.0, y as f32 * 40.0, x as f32 * 100.0 + 80.0, y as f32 * 40.0 + 30.0], *c));
+            }
+        }
+        p.text = lines_of(&p.words);
+        p.confidence = p.words.iter().map(|w| w.2).sum::<f32>() / p.words.len() as f32;
+        p
+    }
+
+    #[test]
+    fn a_bar_read_for_a_capital_i_is_put_right() {
+        let mut p = page(&[&[("When", 0.9), ("|", 0.9), ("began", 0.9)], &[("|", 0.9), ("was", 0.9), ("|'m", 0.9), ("|am", 0.9)]]);
+        bars(&mut p);
+        assert_eq!(p.text, "When I began\nI was I'm I am");
+        let row: &[(&str, f32)] = &[("Name", 0.9), ("|", 0.9), ("age", 0.9)];
+        let mut p = page(&[row, row, row]);
+        bars(&mut p);
+        assert_eq!(p.text, "Name | age\nName | age\nName | age");
+    }
+
+    #[test]
+    fn nonsense_between_printed_lines_is_left_out() {
+        let typed: &[(&str, f32)] = &[("Please", 0.96), ("answer", 0.95), ("below", 0.96)];
+        let hand: &[(&str, f32)] = &[("wnl", 0.3), ("oe", 0.2), ("trhs", 0.4)];
+        let p = page(&[typed, hand, typed, typed]);
+        assert!(!p.is_poor());
+        assert_eq!(p.good_text(), ("Please answer below\nPlease answer below\nPlease answer below".into(), true));
+        assert_eq!(page(&[typed]).good_text(), ("Please answer below".into(), false));
+    }
+
+    #[test]
+    fn a_page_with_marks_is_told_from_a_blank_one() {
+        let mut img = GrayImage::from_pixel(1000, 1000, image::Luma([240]));
+        for i in 0..60 {
+            img.put_pixel(2, i, image::Luma([0]));
+        }
+        assert!(!has_ink(&img));
+        for (x, y) in (300..700).flat_map(|x| (500..506).map(move |y| (x, y))) {
+            img.put_pixel(x, y, image::Luma([40]));
+        }
+        assert!(has_ink(&img));
+    }
 }

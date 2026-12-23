@@ -307,6 +307,10 @@ fn liteparse(path: &Path, req: &Request) -> Result<Reply> {
     if turned > 0 {
         warnings.push(format!("{turned} sideways page(s) were turned upright"));
     }
+    let unread = read.values().filter(|r| r.page.is_unread()).count();
+    if unread > 0 {
+        warnings.push(format!("no text could be read on {unread} page(s)"));
+    }
     ocr_warnings(&mut warnings, read.len(), read.values().map(|r| (r.page.confidence, r.page.words.len())));
 
     let mut r = Reply {
@@ -317,7 +321,7 @@ fn liteparse(path: &Path, req: &Request) -> Result<Reply> {
     };
     // The picture of a scanned page adds nothing once the page has been read well.
     let on_page = |n: u32| result.images.iter().filter(|i| i.page == n).count();
-    let well_read = |n: u32| read.get(&n).is_some_and(|r| !r.page.is_poor() && plain_chars(&r.page.text) > 150);
+    let well_read = |n: u32| read.get(&n).is_some_and(|r| !r.page.is_poor() && !r.page.good_text().1 && plain_chars(&r.page.text) > 150);
     let mut names = HashMap::new();
     let kept = result.images.iter().filter(|i| i.duplicate_of.is_none() && !(on_page(i.page) == 1 && well_read(i.page)));
     for (i, img) in kept.enumerate() {
@@ -351,15 +355,22 @@ fn liteparse(path: &Path, req: &Request) -> Result<Reply> {
             parts.push(link(&p.markdown));
             continue;
         };
-        if ocr.page.is_poor() && !ocr.page.words.is_empty() {
+        let (text, left_out) = ocr.page.good_text();
+        let unread = ocr.page.is_unread();
+        if unread {
+            parts.push(format!("> No text could be read on page {n}. It may be handwriting or a picture."));
+        } else if ocr.page.is_poor() && !ocr.page.words.is_empty() {
             parts.push(format!(
                 "> Page {n} was hard to read ({:.0}% sure). Parts that could not be read, such as handwriting, are left out here.",
                 ocr.page.confidence * 100.0
             ));
+        } else if left_out {
+            parts.push(format!("> Some lines on page {n} could not be read, such as handwriting. They are left out here."));
         }
-        parts.push(ocr.page.good_text());
-        parts.extend(REF.find_iter(&p.markdown).map(|m| link(m.as_str())));
-        if ocr.page.is_poor() && o.want_pictures && on_page(n) == 0 && !ocr.page.words.is_empty() {
+        parts.push(text);
+        let own = result.images.iter().filter(|i| i.page == n).filter_map(|i| names.get(&i.name));
+        parts.extend(own.map(|i| format!("![](mdpic:{i})")));
+        if (unread || left_out) && o.want_pictures && on_page(n) == 0 {
             let i = r.pictures.len();
             r.pictures.push(Picture { n: i, file: ocr.file.clone(), page: Some(n), alt: String::new(), already_read: true });
             parts.push(format!("![](mdpic:{i})"));
@@ -393,7 +404,7 @@ fn read_pages(lite: &Lite, pages: &[u32], req: &Request) -> Result<HashMap<u32, 
             let img = image::load_from_memory(&shot.image_bytes)?.to_luma8();
             let (angle, read) = reader.read_any_way_up(&img, dpi)?;
             let file = req.work_dir.join(format!("read-{page}.png"));
-            if read.is_poor() {
+            if read.is_unread() || read.good_text().1 {
                 image::imageops::resize(&img, img.width() / 2, img.height() / 2, image::imageops::FilterType::Triangle).save(&file)?;
             }
             done.lock().unwrap().insert(page, ReadPage { angle, page: read, file });
@@ -447,7 +458,7 @@ fn read_picture(path: &Path, o: &Options) -> Result<Reply> {
     let mut r = Reply { tool_version: "Tesseract".into(), ..Default::default() };
     // Photographs and textures produce scattered nonsense; leave that out.
     if page.confidence >= 0.55 && plain_chars(&page.text) >= 4 {
-        r.text = page.good_text();
+        r.text = page.good_text().0;
         ocr_warnings(&mut r.warnings, 1, std::iter::once((page.confidence, page.words.len())));
     }
     Ok(r)
